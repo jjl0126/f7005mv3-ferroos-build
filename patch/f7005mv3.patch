@@ -613,10 +613,22 @@ index ccd43b7..a7221e8 100644
          'div',
          { class: 'spread', style: { flexWrap: 'wrap', gap: '8px' } },
 diff --git a/package/zte/zte-meshd/files/zte-meshd.uc b/package/zte/zte-meshd/files/zte-meshd.uc
-index 3d46441..0bac742 100755
+index 3d46441..56bdeb7 100755
 --- a/package/zte/zte-meshd/files/zte-meshd.uc
 +++ b/package/zte/zte-meshd/files/zte-meshd.uc
-@@ -1935,6 +1935,12 @@ function load_config() {
+@@ -1487,7 +1487,10 @@ function build_i1905_bss_slots() {
+ 			break;
+ 	}
+ 
+-	const want_bh_slot = ((state.role == 'controller' && state.cfg.oem_direct_pair) ||
++	/* Hidden backhaul credential only while pairing: some OEM agents (Tenda)
++	 * apply it as the fronthaul BSS and the real SSID stops broadcasting. */
++	const pairing_now = (state.pair_mode == 'controller_pair' && mono_time() < state.pair_until);
++	const want_bh_slot = ((state.role == 'controller' && state.cfg.oem_direct_pair && pairing_now) ||
+ 			      (state.role == 'agent' && length(state.cfg.bh_ssid || '') > 0 && length(state.cfg.bh_key || '') >= 8));
+ 	if (want_bh_slot && state.cfg.backhaul_mode != 'wired' && length(slots) < 7) {
+ 		push(slots, {
+@@ -1935,6 +1938,12 @@ function load_config() {
  		backhaul_mode: g.backhaul_mode || 'auto',
  		backhaul_band: g.backhaul_band || '5g',
  		backhaul_channel: g.backhaul_channel || '36',
@@ -629,7 +641,7 @@ index 3d46441..0bac742 100755
  		bh_ssid: g.bh_ssid || '',
  		bh_key: g.bh_key || '',
  		bh_enc: g.bh_enc || 'psk2',
-@@ -2496,13 +2502,13 @@ function apply_local_wireless(profile, node_ov, is_remote_push, skip_wifi_reload
+@@ -2496,13 +2505,13 @@ function apply_local_wireless(profile, node_ov, is_remote_push, skip_wifi_reload
  		const bkey = is_5gh ? 'band_5gh' : `band_${r.band}`;
  		const fb_bkey = `band_${r.band}`;
  		const dis = ((node_ov?.[`${bkey}_disabled`] ?? node_ov?.[`${fb_bkey}_disabled`]) == '1') ? '1' : '0';
@@ -645,7 +657,7 @@ index 3d46441..0bac742 100755
  		let safe_ht = state.hal.cap_htmode(r.band, req_ht);
  		if (profile.wifi5_compat)
  			safe_ht = (r.band == '5g') ? 'VHT80' : ((r.band == '2g') ? 'HT40' : safe_ht);
-@@ -2513,7 +2519,7 @@ function apply_local_wireless(profile, node_ov, is_remote_push, skip_wifi_reload
+@@ -2513,7 +2522,7 @@ function apply_local_wireless(profile, node_ov, is_remote_push, skip_wifi_reload
  		uci.set('wireless', r.section, 'htmode', safe_ht);
  		if (bint >= 40 && bint <= 1000)
  			uci.set('wireless', r.section, 'beacon_int', '' + bint);
@@ -654,7 +666,7 @@ index 3d46441..0bac742 100755
  		const txp_lv = power_level_to_dbm(node_ov?.[`${bkey}_power_level`] || node_ov?.[`${fb_bkey}_power_level`] || '');
  		const txp_ov = (txp_num > 0) ? txp_num : txp_lv;
  		if (txp_ov > 0)
-@@ -4052,7 +4058,11 @@ function sync_i1905_child_overrides(force, only_nid) {
+@@ -4052,7 +4061,11 @@ function sync_i1905_child_overrides(force, only_nid) {
  		if (!is_enrolled_1905)
  			continue;
  
@@ -667,7 +679,7 @@ index 3d46441..0bac742 100755
  		const sig = sprintf('%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%J',
  			ov.band_2g_channel || '', ov.band_2g_htmode || '', ov.band_2g_txpower || '', ov.band_2g_power_level || '',
  			ov.band_5g_channel || '', ov.band_5g_htmode || '', ov.band_5g_txpower || '', ov.band_5g_power_level || '',
-@@ -4150,7 +4160,10 @@ function sync_i1905_child_overrides(force, only_nid) {
+@@ -4150,7 +4163,10 @@ function sync_i1905_child_overrides(force, only_nid) {
  			} else {
  				const eff_pwr = (pwr_num > 0) ? pwr_num : power_level_to_dbm(pl);
  				const prev_r = state.i1905_prev_radio_ov[nid][b_info.k] || {};
@@ -679,7 +691,7 @@ index 3d46441..0bac742 100755
  				const want_auto_ch = (ch_raw == 'auto' || (!length(ch_raw) && !!prev_r.ch));
  				const restore_pwr = (eff_pwr <= 0 && had_prev_pwr);
  				if (ch > 0 || want_auto_ch || eff_pwr > 0 || restore_pwr) {
-@@ -7968,6 +7981,28 @@ function periodic_tick() {
+@@ -7968,6 +7984,28 @@ function periodic_tick() {
  			});
  		}
  	}
