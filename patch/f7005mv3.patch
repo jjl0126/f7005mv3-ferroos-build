@@ -1,8 +1,8 @@
 diff --git a/package/zte/ferro-web/src/lib/icons.js b/package/zte/ferro-web/src/lib/icons.js
-index 1e173ae..1b602b6 100644
+index 1e173ae..41200d0 100644
 --- a/package/zte/ferro-web/src/lib/icons.js
 +++ b/package/zte/ferro-web/src/lib/icons.js
-@@ -169,14 +169,143 @@ function pad({ p, l, c }, body = W, key = '#63c') {
+@@ -169,14 +169,147 @@ function pad({ p, l, c }, body = W, key = '#63c') {
    c(28, 15, 1.6, '#fb3');
  }
  
@@ -45,6 +45,7 @@ index 1e173ae..1b602b6 100644
 +  [/printer|打印/i, 'printer', '打印机'],
 +  [/roborock|石头|ecovacs|科沃斯|dreame|追觅|robot|扫地/i, 'robot', '扫地机器人'],
 +  [/midea|美的|gree|格力|haier|海尔/i, 'appliance', '家电'],
++  [/curtain|窗帘|doorbell|门铃|lock|门锁|sensor|传感器|gateway|网关|hub/i, 'iot', '智能设备'],
 +  [/xiaomi|小米|miio|iot|智能/i, 'iot', '智能设备'],
 +  [/android|安卓/i, 'phone', '安卓设备'],
 +  [/apple|苹果|mac/i, 'laptop', 'Apple 设备'],
@@ -67,7 +68,10 @@ index 1e173ae..1b602b6 100644
 +      return { type, label, vendor, name, randomized };
 +    }
 +  }
-+  if (host) return { type: 'unknown', label: '设备', vendor, name: host, randomized };
++  if (host) {
++    const vt = { ESP: 'iot', Apple: 'phone', '三星': 'phone', '小米': 'iot', '华为': 'phone', 'TP-Link': 'router', '腾达': 'router', '中兴': 'router', '美的/酷客': 'appliance', '天猫精灵': 'speaker', Intel电脑: 'laptop', '电脑/虚拟机': 'laptop' }[vendor] || 'unknown';
++    return { type: vt, label: '设备', vendor, name: host, randomized };
++  }
 +  if (vendor) {
 +    const vt = { ESP: 'iot', Apple: 'phone', '三星': 'phone', '小米': 'iot', '华为': 'phone', 'TP-Link': 'router', '腾达': 'router', '中兴': 'router', '美的/酷客': 'appliance', '天猫精灵': 'speaker', Intel电脑: 'laptop', '电脑/虚拟机': 'laptop' }[vendor] || 'unknown';
 +    return { type: vt, label: '设备', vendor, name: vendor + (vendor === 'ESP' ? ' IoT设备' : '设备'), randomized };
@@ -148,7 +152,7 @@ index 1e173ae..1b602b6 100644
      r(5, 8, 26, 14, 4, steel);
      r(6, 9, 24, 9, 3, W);
      r(8, 18, 20, 2, 1, D);
-@@ -201,7 +330,7 @@ export function renderDeviceIconSvg(hostname, accessType, mldSta) {
+@@ -201,7 +334,7 @@ export function renderDeviceIconSvg(hostname, accessType, mldSta) {
      r(8, 10, 20, 13, 1, screen);
      p('M3 25H33L30 28H6Z', steel);
      r(15, 25, 6, 1, 1, D);
@@ -218,7 +222,7 @@ index 7cc7454..210c31f 100644
    { domain: 'security', domainTitle: '安全与 VPN', route: 'security/rules', title: '防火墙自定义规则', keywords: '防火墙 规则 端口 放行 拦截' },
    { domain: 'security', domainTitle: '安全与 VPN', route: 'security/nat', title: 'NAT 端口转发与映射', keywords: '端口转发 端口映射 nat dmz' },
 diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
-index e0c0909..64878eb 100644
+index e0c0909..3e9df91 100644
 --- a/package/zte/ferro-web/src/views/clients/index.js
 +++ b/package/zte/ferro-web/src/views/clients/index.js
 @@ -12,7 +12,7 @@ import {
@@ -230,6 +234,15 @@ index e0c0909..64878eb 100644
  
  const GROUPS_STORAGE_KEY = 'ferro_client_groups_v1';
  const POLICIES_STORAGE_KEY = 'ferro_client_policies_v1';
+@@ -66,7 +66,7 @@ function writeLocalList(key, list) {
+ }
+ 
+ function isWifiClient(c) {
+-  return c?.access_type === 'wifi' || c?.access === 'MLO' || Boolean(c?.mld_sta) || Boolean(c?.wifi_standard);
++  return c?.access_type === 'wifi' || c?.access === 'MLO' || Boolean(c?.mld_sta);
+ }
+ 
+ function isMloClient(c) {
 @@ -178,11 +178,11 @@ function openClientControlModal(ctx, client, initialTab, onDone) {
        h(
          'div',
@@ -600,7 +613,7 @@ index ccd43b7..a7221e8 100644
          'div',
          { class: 'spread', style: { flexWrap: 'wrap', gap: '8px' } },
 diff --git a/package/zte/zte-meshd/files/zte-meshd.uc b/package/zte/zte-meshd/files/zte-meshd.uc
-index 3d46441..d5e059e 100755
+index 3d46441..0bac742 100755
 --- a/package/zte/zte-meshd/files/zte-meshd.uc
 +++ b/package/zte/zte-meshd/files/zte-meshd.uc
 @@ -1935,6 +1935,12 @@ function load_config() {
@@ -654,7 +667,19 @@ index 3d46441..d5e059e 100755
  		const sig = sprintf('%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%J',
  			ov.band_2g_channel || '', ov.band_2g_htmode || '', ov.band_2g_txpower || '', ov.band_2g_power_level || '',
  			ov.band_5g_channel || '', ov.band_5g_htmode || '', ov.band_5g_txpower || '', ov.band_5g_power_level || '',
-@@ -7968,6 +7978,28 @@ function periodic_tick() {
+@@ -4150,7 +4160,10 @@ function sync_i1905_child_overrides(force, only_nid) {
+ 			} else {
+ 				const eff_pwr = (pwr_num > 0) ? pwr_num : power_level_to_dbm(pl);
+ 				const prev_r = state.i1905_prev_radio_ov[nid][b_info.k] || {};
+-				const bw_mhz = htmode_to_mhz(ht_raw);
++				let bw_mhz = htmode_to_mhz(ht_raw);
++				/* 160MHz on auto/DFS channel often leaves 5G silent (CAC) on OEM nodes */
++				if (bw_mhz > 80 && !(ch >= 36 && ch <= 48) && !(ch >= 149))
++					bw_mhz = 80;
+ 				const want_auto_ch = (ch_raw == 'auto' || (!length(ch_raw) && !!prev_r.ch));
+ 				const restore_pwr = (eff_pwr <= 0 && had_prev_pwr);
+ 				if (ch > 0 || want_auto_ch || eff_pwr > 0 || restore_pwr) {
+@@ -7968,6 +7981,28 @@ function periodic_tick() {
  			});
  		}
  	}
@@ -674,7 +699,7 @@ index 3d46441..d5e059e 100755
 +					out += sprintf('%s\t%s\t%s\t%d\t%s\n', m,
 +						(c.conn_type == 'wired') ? 'wired' : 'wifi',
 +						replace('' + (c.band || ''), /[\t\r\n]/g, ' '),
-+						+(c.signal ?? c.rssi ?? 0), node_name);
++						+(c.signal ?? c.rssi ?? c.rcpi_dbm ?? 0), node_name);
 +				}
 +			}
 +			writefile('/tmp/zte-mesh-clients.tsv', out);
@@ -684,10 +709,10 @@ index 3d46441..d5e059e 100755
  }
  
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
-index 870c3f4..ef025e8 100644
+index 870c3f4..4cd0755 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
-@@ -1527,6 +1527,36 @@ fn collect_clients(
+@@ -1527,6 +1527,39 @@ fn collect_clients(
          }
      }
  
@@ -702,6 +727,9 @@ index 870c3f4..ef025e8 100644
 +            let Some(mac_bytes) = parse_mac_str(cols[0]) else { continue };
 +            let mac = format_mac_str(&mac_bytes);
 +            if let Some(e) = by_mac.get_mut(&mac) {
++                if cols[1] == "wired" && !cols[4].is_empty() {
++                    e.interface = cols[4].to_string();
++                }
 +                if cols[1] == "wifi" {
 +                    e.access_type = "wifi".to_string();
 +                    e.online = true;
@@ -724,7 +752,7 @@ index 870c3f4..ef025e8 100644
      (by_mac.into_values().collect(), any_source)
  }
  
-@@ -7530,6 +7560,76 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
+@@ -7530,6 +7563,76 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
              let _ = run_uci_set_kv("zte_mesh.global.backhaul", &bh);
          }
      }
@@ -801,7 +829,22 @@ index 870c3f4..ef025e8 100644
      run_uci(&["commit", "zte_mesh"])?;
      if Path::new("/etc/init.d/zte-meshd").exists() {
          spawn_detached("/etc/init.d/zte-meshd", &["reload"]);
-@@ -7830,6 +7930,23 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
+@@ -7538,8 +7641,12 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
+         let _ = thread::Builder::new()
+             .name("ferro-mesh-sync".to_string())
+             .spawn(|| {
+-                thread::sleep(std::time::Duration::from_millis(600));
+-                let _ = crate::live_hw::run_cmd_capture_timeout("ubus", MESH_SYNC_UBUS_ARGS, 5000);
++                // meshd reload + peer rediscovery takes seconds; a single early
++                // sync_all is lost and nodes keep the old SSID. Retry a few times.
++                for delay_ms in [600u64, 5000, 15000, 30000] {
++                    thread::sleep(std::time::Duration::from_millis(delay_ms));
++                    let _ = crate::live_hw::run_cmd_capture_timeout("ubus", MESH_SYNC_UBUS_ARGS, 5000);
++                }
+             });
+     }
+     Ok(true)
+@@ -7830,6 +7937,23 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
      w.kv_bool("enabled", enabled);
      w.kv_str("role", &role);
      w.kv_str("backhaul", backhaul);
