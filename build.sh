@@ -5,6 +5,19 @@ export PYTHONDONTWRITEBYTECODE=1
 UPSTREAM_REPO=https://github.com/Heroicus/ZWRT-G100S-17N3.git
 UPSTREAM_COMMIT=7e19ec17e4b9763f3d400e21b949e13fd2966764
 BUILD_REPO_DIR="$PWD"
+exec > >(tee -a "$BUILD_REPO_DIR/build-full.log") 2>&1
+on_exit() {
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    sleep 2
+    { echo "exit code: $rc"; df -h; free -h; echo '--- log tail ---'; tail -n 400 "$BUILD_REPO_DIR/build-full.log"; } > "$BUILD_REPO_DIR/failure.log" || true
+    gh release create "failure-${GITHUB_RUN_NUMBER:-0}-${GITHUB_RUN_ATTEMPT:-1}" "$BUILD_REPO_DIR/failure.log" \
+      --repo "$GITHUB_REPOSITORY" \
+      --title "F7005MV3 build failure ${GITHUB_RUN_NUMBER:-0}" \
+      --notes "Build failed; see failure.log" || true
+  fi
+}
+trap on_exit EXIT
 
 echo '::group::Free disk space'
 sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
@@ -79,7 +92,8 @@ make -j4 download
 echo '::endgroup::'
 
 echo '::group::Build firmware'
-jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
+df -h .; free -h
+jobs=$(nproc); if [ "$jobs" -gt 3 ]; then jobs=3; fi
 make -j"$jobs" || make -j1 V=s
 echo '::endgroup::'
 
@@ -90,14 +104,12 @@ ls -l "$bin"
 mkdir -p out-f7005mv3
 cp "$bin"/istoreos-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin \
    out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
-cp "$bin"/*zte_f7005mv3*initramfs*.itb \
-   out-f7005mv3/F7005MV3-FerroOS-initramfs.itb
-cp "$bin"/istoreos-zte-zx279133-zte_f7005mv3.manifest \
-   out-f7005mv3/F7005MV3-FerroOS.manifest
+cp "$bin"/*f7005mv3*initramfs*.itb out-f7005mv3/F7005MV3-FerroOS-initramfs.itb
+cp "$bin"/*f7005mv3*.manifest out-f7005mv3/F7005MV3-FerroOS.manifest
 src/staging_dir/host/bin/fwtool -i /tmp/fw.meta \
    out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
 cat /tmp/fw.meta
-grep -q 'zte,f7005mv3' /tmp/fw.meta
+grep -Eq 'zte,(zxhn-)?f7005mv3' /tmp/fw.meta
 (cd out-f7005mv3 && sha256sum F7005MV3-FerroOS-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 if grep -rqa 'PRIVATE KEY' out-f7005mv3; then echo 'private key leaked'; exit 1; fi
 ls -l out-f7005mv3
