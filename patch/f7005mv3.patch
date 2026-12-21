@@ -370,10 +370,10 @@ index 0eed6af..36e7d78 100644
 +  return renderMeshTab(ctx);
  }
 diff --git a/package/zte/ferro-web/src/views/wireless/mesh.js b/package/zte/ferro-web/src/views/wireless/mesh.js
-index ccd43b7..c3a9828 100644
+index ccd43b7..9fb5974 100644
 --- a/package/zte/ferro-web/src/views/wireless/mesh.js
 +++ b/package/zte/ferro-web/src/views/wireless/mesh.js
-@@ -269,6 +269,20 @@ export async function renderMeshTab(ctx) {
+@@ -269,6 +269,32 @@ export async function renderMeshTab(ctx) {
      );
      bhSel.value = bhVal;
  
@@ -390,11 +390,23 @@ index ccd43b7..c3a9828 100644
 +    const guestChk = h('input', { type: 'checkbox', checked: Boolean(data.guest_enabled), disabled: isReplay });
 +    const guestSsidIn = h('input', { class: 'input', type: 'text', maxlength: '32', value: data.guest_ssid || '', placeholder: '访客 SSID', disabled: isReplay });
 +    const guestKeyIn = h('input', { class: 'input', type: 'text', maxlength: '63', value: data.guest_key || '', placeholder: '访客密码 (8-63 位)', disabled: isReplay });
++    const mkSel = (opts, val) => {
++      const s = h('select', { class: 'select', disabled: isReplay },
++        ...opts.map(([v, l]) => h('option', { value: v }, l)));
++      s.value = val;
++      return s;
++    };
++    const ch2Sel = mkSel([['auto', '自动'], ...[1,2,3,4,5,6,7,8,9,10,11,12,13].map((c) => [String(c), '信道 ' + c])], data.channel_2g || 'auto');
++    const ht2Sel = mkSel([['HT20', '20 MHz'], ['HT40', '40 MHz']], data.htmode_2g || 'HT40');
++    const ch5Sel = mkSel([['auto', '自动'], ...[36,40,44,48,52,56,60,64,149,153,157,161,165].map((c) => [String(c), '信道 ' + c])], data.channel_5g || 'auto');
++    const ht5Sel = mkSel([['HE20', '20 MHz'], ['HE40', '40 MHz'], ['HE80', '80 MHz'], ['HE160', '160 MHz']], data.htmode_5g || 'HE80');
++    const tx2In = h('input', { class: 'input', type: 'number', min: '0', max: '30', value: data.txpower_2g || '', placeholder: '自动', disabled: isReplay });
++    const tx5In = h('input', { class: 'input', type: 'number', min: '0', max: '30', value: data.txpower_5g || '', placeholder: '自动', disabled: isReplay });
 +
      const saveBtn = h('button', { type: 'submit', class: 'btn btn-primary', disabled: isReplay }, '保存 Mesh 设置');
      const form = h(
        'form',
-@@ -284,6 +298,15 @@ export async function renderMeshTab(ctx) {
+@@ -284,6 +310,21 @@ export async function renderMeshTab(ctx) {
                enabled: enChk.checked,
                role: roleSel.value,
                backhaul: bhSel.value,
@@ -406,11 +418,17 @@ index ccd43b7..c3a9828 100644
 +              guest_enabled: guestChk.checked,
 +              guest_ssid: guestSsidIn.value.trim(),
 +              guest_key: guestKeyIn.value,
++              channel_2g: ch2Sel.value,
++              htmode_2g: ht2Sel.value,
++              txpower_2g: tx2In.value,
++              channel_5g: ch5Sel.value,
++              htmode_5g: ht5Sel.value,
++              txpower_5g: tx5In.value,
 +              sync_all: true,
              });
              ctx.store.toast('Mesh 组网设置已保存生效', 'ok');
              await loadAndRender();
-@@ -311,6 +334,23 @@ export async function renderMeshTab(ctx) {
+@@ -311,6 +352,29 @@ export async function renderMeshTab(ctx) {
          h('div', { class: 'field' }, h('label', null, '节点角色'), roleSel),
          h('div', { class: 'field' }, h('label', null, '回程方式'), bhSel)
        ),
@@ -422,7 +440,13 @@ index ccd43b7..c3a9828 100644
 +        h('div', { class: 'field' }, h('label', null, 'Wi-Fi 密码'), keyIn),
 +        h('div', { class: 'field' }, h('label', null, '加密方式'), encSel),
 +        h('div', { class: 'field' }, h('label', null, '访客信号名称'), guestSsidIn),
-+        h('div', { class: 'field' }, h('label', null, '访客密码'), guestKeyIn)
++        h('div', { class: 'field' }, h('label', null, '访客密码'), guestKeyIn),
++        h('div', { class: 'field' }, h('label', null, '2.4G 信道'), ch2Sel),
++        h('div', { class: 'field' }, h('label', null, '2.4G 频宽'), ht2Sel),
++        h('div', { class: 'field' }, h('label', null, '2.4G 发射功率 dBm'), tx2In),
++        h('div', { class: 'field' }, h('label', null, '5G 信道'), ch5Sel),
++        h('div', { class: 'field' }, h('label', null, '5G 频宽'), ht5Sel),
++        h('div', { class: 'field' }, h('label', null, '5G 发射功率 dBm'), tx5In)
 +      ),
 +      h(
 +        'div',
@@ -434,11 +458,66 @@ index ccd43b7..c3a9828 100644
        h(
          'div',
          { class: 'spread', style: { flexWrap: 'wrap', gap: '8px' } },
+diff --git a/package/zte/zte-meshd/files/zte-meshd.uc b/package/zte/zte-meshd/files/zte-meshd.uc
+index 3d46441..fe8050e 100755
+--- a/package/zte/zte-meshd/files/zte-meshd.uc
++++ b/package/zte/zte-meshd/files/zte-meshd.uc
+@@ -1935,6 +1935,12 @@ function load_config() {
+ 		backhaul_mode: g.backhaul_mode || 'auto',
+ 		backhaul_band: g.backhaul_band || '5g',
+ 		backhaul_channel: g.backhaul_channel || '36',
++		band_2g_channel: g.band_2g_channel || '',
++		band_2g_htmode: g.band_2g_htmode || '',
++		band_2g_txpower: g.band_2g_txpower || '',
++		band_5g_channel: g.band_5g_channel || '',
++		band_5g_htmode: g.band_5g_htmode || '',
++		band_5g_txpower: g.band_5g_txpower || '',
+ 		bh_ssid: g.bh_ssid || '',
+ 		bh_key: g.bh_key || '',
+ 		bh_enc: g.bh_enc || 'psk2',
+@@ -2496,13 +2502,13 @@ function apply_local_wireless(profile, node_ov, is_remote_push, skip_wifi_reload
+ 		const bkey = is_5gh ? 'band_5gh' : `band_${r.band}`;
+ 		const fb_bkey = `band_${r.band}`;
+ 		const dis = ((node_ov?.[`${bkey}_disabled`] ?? node_ov?.[`${fb_bkey}_disabled`]) == '1') ? '1' : '0';
+-		let chan = node_ov?.[`${bkey}_channel`] || node_ov?.[`${fb_bkey}_channel`] || r.channel || 'auto';
++		let chan = node_ov?.[`${bkey}_channel`] || node_ov?.[`${fb_bkey}_channel`] || profile[`${fb_bkey}_channel`] || r.channel || 'auto';
+ 		if (!bh_created && !is_5gh && r.band == profile.backhaul_band &&
+ 		    profile.backhaul_mode != 'wired' && !suppress_agent_wlbh && !state.wired_bh_active &&
+ 		    profile.arch_mode != 'zte_oem_1905' && !use_em_bsta)
+ 			chan = profile.backhaul_channel || '36';
+ 
+-		const req_ht = node_ov?.[`${bkey}_htmode`] || node_ov?.[`${fb_bkey}_htmode`] || r.htmode;
++		const req_ht = node_ov?.[`${bkey}_htmode`] || node_ov?.[`${fb_bkey}_htmode`] || profile[`${fb_bkey}_htmode`] || r.htmode;
+ 		let safe_ht = state.hal.cap_htmode(r.band, req_ht);
+ 		if (profile.wifi5_compat)
+ 			safe_ht = (r.band == '5g') ? 'VHT80' : ((r.band == '2g') ? 'HT40' : safe_ht);
+@@ -2513,7 +2519,7 @@ function apply_local_wireless(profile, node_ov, is_remote_push, skip_wifi_reload
+ 		uci.set('wireless', r.section, 'htmode', safe_ht);
+ 		if (bint >= 40 && bint <= 1000)
+ 			uci.set('wireless', r.section, 'beacon_int', '' + bint);
+-		const txp_num = +(node_ov?.[`${bkey}_txpower`] || node_ov?.[`${fb_bkey}_txpower`] || 0);
++		const txp_num = +(node_ov?.[`${bkey}_txpower`] || node_ov?.[`${fb_bkey}_txpower`] || profile[`${fb_bkey}_txpower`] || 0);
+ 		const txp_lv = power_level_to_dbm(node_ov?.[`${bkey}_power_level`] || node_ov?.[`${fb_bkey}_power_level`] || '');
+ 		const txp_ov = (txp_num > 0) ? txp_num : txp_lv;
+ 		if (txp_ov > 0)
+@@ -4052,7 +4058,11 @@ function sync_i1905_child_overrides(force, only_nid) {
+ 		if (!is_enrolled_1905)
+ 			continue;
+ 
+-		const ov = state.cfg.overrides[nid] || {};
++		const ov = {};
++		for (let k in [ 'band_2g_channel', 'band_2g_htmode', 'band_2g_txpower', 'band_5g_channel', 'band_5g_htmode', 'band_5g_txpower' ])
++			if (state.cfg[k]) ov[k] = state.cfg[k];
++		for (let k in (state.cfg.overrides[nid] || {}))
++			ov[k] = state.cfg.overrides[nid][k];
+ 		const sig = sprintf('%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%J',
+ 			ov.band_2g_channel || '', ov.band_2g_htmode || '', ov.band_2g_txpower || '', ov.band_2g_power_level || '',
+ 			ov.band_5g_channel || '', ov.band_5g_htmode || '', ov.band_5g_txpower || '', ov.band_5g_power_level || '',
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
-index 870c3f4..ed6b765 100644
+index 870c3f4..0af023e 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
-@@ -7530,6 +7530,45 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
+@@ -7530,6 +7530,60 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
              let _ = run_uci_set_kv("zte_mesh.global.backhaul", &bh);
          }
      }
@@ -481,10 +560,25 @@ index 870c3f4..ed6b765 100644
 +            let _ = run_uci_set_kv("zte_mesh.global.guest_key", &gk);
 +        }
 +    }
++    for (field, opt) in [
++        ("channel_2g", "band_2g_channel"),
++        ("htmode_2g", "band_2g_htmode"),
++        ("txpower_2g", "band_2g_txpower"),
++        ("channel_5g", "band_5g_channel"),
++        ("htmode_5g", "band_5g_htmode"),
++        ("txpower_5g", "band_5g_txpower"),
++    ] {
++        if let Some(v) = extract_json_string(body, field) {
++            let v = v.trim().to_string();
++            if v.len() <= 16 && is_valid_uci_value(&v) {
++                let _ = run_uci_set_kv(&format!("zte_mesh.global.{opt}"), &v);
++            }
++        }
++    }
      run_uci(&["commit", "zte_mesh"])?;
      if Path::new("/etc/init.d/zte-meshd").exists() {
          spawn_detached("/etc/init.d/zte-meshd", &["reload"]);
-@@ -7830,6 +7869,14 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
+@@ -7830,6 +7884,20 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
      w.kv_bool("enabled", enabled);
      w.kv_str("role", &role);
      w.kv_str("backhaul", backhaul);
@@ -496,6 +590,12 @@ index 870c3f4..ed6b765 100644
 +    w.kv_bool("guest_enabled", sec.map(|s| s.opt_bool("guest_enabled", false)).unwrap_or(false));
 +    w.kv_str("guest_ssid", sec.and_then(|s| s.opt("guest_ssid")).unwrap_or("ZWRT-Guest"));
 +    w.kv_str("guest_key", sec.and_then(|s| s.opt("guest_key")).unwrap_or(""));
++    w.kv_str("channel_2g", sec.and_then(|s| s.opt("band_2g_channel")).unwrap_or("auto"));
++    w.kv_str("htmode_2g", sec.and_then(|s| s.opt("band_2g_htmode")).unwrap_or("HT40"));
++    w.kv_str("txpower_2g", sec.and_then(|s| s.opt("band_2g_txpower")).unwrap_or(""));
++    w.kv_str("channel_5g", sec.and_then(|s| s.opt("band_5g_channel")).unwrap_or("auto"));
++    w.kv_str("htmode_5g", sec.and_then(|s| s.opt("band_5g_htmode")).unwrap_or("HE80"));
++    w.kv_str("txpower_5g", sec.and_then(|s| s.opt("band_5g_txpower")).unwrap_or(""));
      if let Some(ref lm) = live_mesh {
          if let Some(pm) = extract_json_string(lm, "pair_mode") {
              w.kv_str("pair_mode", &pm);
