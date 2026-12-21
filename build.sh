@@ -102,8 +102,7 @@ cd "$BUILD_REPO_DIR"
 bin=src/bin/targets/zte/zx279133
 ls -l "$bin"
 mkdir -p out-f7005mv3
-cp "$bin"/istoreos-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin \
-   out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
+cp "$bin"/*f7005mv3*squashfs-sysupgrade.bin out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
 cp "$bin"/*f7005mv3*initramfs*.itb out-f7005mv3/F7005MV3-FerroOS-initramfs.itb
 cp "$bin"/*f7005mv3*.manifest out-f7005mv3/F7005MV3-FerroOS.manifest
 src/staging_dir/host/bin/fwtool -i /tmp/fw.meta \
