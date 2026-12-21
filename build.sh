@@ -77,7 +77,19 @@ if [ -n "${GH_TOKEN:-}" ] && gh release download cache-v1 --repo "$GITHUB_REPOSI
 else
   echo 'no ccache yet (first cached build will seed it)'
 fi
-ccache -M 2G || true
+ccache -M 3G || true
+if [ -n "${GH_TOKEN:-}" ] && gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'staging-cache.tar.zst' --dir /tmp/cache-st 2>/dev/null; then
+  mkdir -p staging_dir
+  tar --zstd -xf /tmp/cache-st/staging-cache.tar.zst -C staging_dir && echo "staging (host+toolchain) cache restored: $(du -sh staging_dir | cut -f1)"
+else
+  echo 'no staging cache yet'
+fi
+if [ -n "${GH_TOKEN:-}" ] && gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'feeds-cache.tar.zst' --dir /tmp/cache-feeds 2>/dev/null; then
+  mkdir -p feeds
+  tar --zstd -xf /tmp/cache-feeds/feeds-cache.tar.zst -C feeds && echo "feeds cache restored: $(du -sh feeds | cut -f1)"
+else
+  echo 'no feeds cache yet'
+fi
 echo '::endgroup::'
 
 echo '::group::Configure F7005MV3'
@@ -106,6 +118,8 @@ make defconfig
 grep -Fxq 'CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y' .config
 grep -Fxq 'CONFIG_PACKAGE_zte-core=y' .config
 grep -Fxq 'CONFIG_PACKAGE_ferro-web=y' .config
+grep -Fxq 'CONFIG_PACKAGE_zte-meshd=y' .config
+grep -Fxq 'CONFIG_PACKAGE_libiwinfo=y' .config
 ! grep -Eq '^CONFIG_PACKAGE_(kmod-zte-zx279201|zte-miniolt|zte-fttrd|kmod-mt7996e)=[ym]$' .config
 echo '::endgroup::'
 
@@ -142,7 +156,9 @@ tar -cf /tmp/dl-cache.tar -C src/dl . && echo "dl cache: $(du -h /tmp/dl-cache.t
 tar --zstd -cf /tmp/ccache.tar.zst -C "$CCACHE_DIR" . && echo "ccache: $(du -h /tmp/ccache.tar.zst | cut -f1)"
 if [ -n "${GH_TOKEN:-}" ]; then
   gh release create cache-v1 --repo "$GITHUB_REPOSITORY" --title 'Build cache (dl + ccache)' --notes 'Auto-updated by build.sh; not firmware.' 2>/dev/null || true
-  gh release upload cache-v1 /tmp/dl-cache.tar /tmp/ccache.tar.zst --repo "$GITHUB_REPOSITORY" --clobber || echo 'cache upload failed (non-fatal)'
+  tar --zstd -cf /tmp/staging-cache.tar.zst -C src/staging_dir host hostpkg toolchain-aarch64_cortex-a53_gcc-14.3.0_musl 2>/dev/null && echo "staging cache: $(du -h /tmp/staging-cache.tar.zst | cut -f1)"
+  tar --zstd -cf /tmp/feeds-cache.tar.zst -C src/feeds . && echo "feeds cache: $(du -h /tmp/feeds-cache.tar.zst | cut -f1)"
+  gh release upload cache-v1 /tmp/dl-cache.tar /tmp/ccache.tar.zst /tmp/staging-cache.tar.zst /tmp/feeds-cache.tar.zst --repo "$GITHUB_REPOSITORY" --clobber || echo 'cache upload failed (non-fatal)'
 fi
 echo '::endgroup::'
 
