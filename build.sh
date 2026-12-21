@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PYTHONDONTWRITEBYTECODE=1
+UPSTREAM_REPO=https://github.com/Heroicus/ZWRT-G100S-17N3.git
+UPSTREAM_COMMIT=7e19ec17e4b9763f3d400e21b949e13fd2966764
+BUILD_REPO_DIR="$PWD"
+
+echo '::group::Free disk space'
+sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+sudo apt-get clean || true
+df -h .
+echo '::endgroup::'
+
+echo '::group::Install build dependencies'
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+  bzip2 ccache clang cmake cpio curl device-tree-compiler file flex gawk gettext \
+  git gnutls-dev gperf haveged help2man intltool kmod libelf-dev libglib2.0-dev \
+  libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+  libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm mkisofs \
+  ninja-build openssl p7zip p7zip-full patch pkgconf python3 python3-nacl \
+  libjson-c-dev python3-pip python3-ply python3-docutils python3-pyelftools \
+  qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
+  upx-ucl unzip wget xmlto xxd xz-utils zlib1g-dev zstd
+echo '::endgroup::'
+
+echo '::group::Install Go and Rust target'
+curl -fsSL -o /tmp/go.tgz https://go.dev/dl/go1.24.6.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf /tmp/go.tgz
+export PATH="/usr/local/go/bin:$HOME/.cargo/bin:$PATH"
+go version
+rustup target add aarch64-unknown-linux-musl
+echo '::endgroup::'
+
+echo '::group::Clone upstream and apply F7005MV3 changes'
+git clone --filter=blob:none "$UPSTREAM_REPO" src
+cd src
+git checkout "$UPSTREAM_COMMIT"
+git apply "$BUILD_REPO_DIR/patch/f7005mv3.patch"
+cp "$BUILD_REPO_DIR/files/f7005mv3-istoreos-25.12.defconfig" configs/
+cp "$BUILD_REPO_DIR/files/95-f7005mv3-defaults" \
+   target/linux/zte/zx279133/base-files/etc/uci-defaults/
+chmod 755 target/linux/zte/zx279133/base-files/etc/uci-defaults/95-f7005mv3-defaults
+git status --short
+echo '::endgroup::'
+
+echo '::group::Configure F7005MV3'
+./scripts/feeds update -a
+./scripts/feeds install -a
+python3 -B scripts/zwrt/prepare-ksmbd.py --root "$PWD"
+tools/g100s-17n3/prepare-cpufreq.sh
+tools/g100s-17n3/prepare-luci-wireless.sh
+tools/g100s-17n3/prepare-luci-theme.sh
+tools/g100s-17n3/prepare-ttyd.sh
+if [ ! -f private-key.pem ]; then
+  (umask 077; openssl ecparam -name prime256v1 -genkey -noout -out private-key.pem)
+  openssl ec -in private-key.pem -pubout -out public-key.pem 2>/dev/null
+fi
+cp configs/f7005mv3-istoreos-25.12.defconfig .config
+{
+  printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$(go env GOROOT)"
+  echo 'CONFIG_SIGNED_PACKAGES=y'
+  echo 'CONFIG_SIGNATURE_CHECK=y'
+  echo 'CONFIG_USE_APK=y'
+  echo '# CONFIG_BUILDBOT is not set'
+  echo '# CONFIG_PACKAGE_kmod-tun is not set'
+} >> .config
+make defconfig
+grep -Fxq 'CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y' .config
+grep -Fxq 'CONFIG_PACKAGE_zte-core=y' .config
+grep -Fxq 'CONFIG_PACKAGE_ferro-web=y' .config
+! grep -Eq '^CONFIG_PACKAGE_(kmod-zte-zx279201|zte-miniolt|zte-fttrd|kmod-mt7996e)=[ym]$' .config
+echo '::endgroup::'
+
+echo '::group::Download sources'
+make -j4 download
+echo '::endgroup::'
+
+echo '::group::Build firmware'
+jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
+make -j"$jobs" || make -j1 V=s
+echo '::endgroup::'
+
+echo '::group::Stage and verify artifacts'
+cd "$BUILD_REPO_DIR"
+bin=src/bin/targets/zte/zx279133
+ls -l "$bin"
+mkdir -p out-f7005mv3
+cp "$bin"/istoreos-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin \
+   out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
+cp "$bin"/*zte_f7005mv3*initramfs*.itb \
+   out-f7005mv3/F7005MV3-FerroOS-initramfs.itb
+cp "$bin"/istoreos-zte-zx279133-zte_f7005mv3.manifest \
+   out-f7005mv3/F7005MV3-FerroOS.manifest
+src/staging_dir/host/bin/fwtool -i /tmp/fw.meta \
+   out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
+cat /tmp/fw.meta
+grep -q 'zte,f7005mv3' /tmp/fw.meta
+(cd out-f7005mv3 && sha256sum F7005MV3-FerroOS-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+if grep -rqa 'PRIVATE KEY' out-f7005mv3; then echo 'private key leaked'; exit 1; fi
+ls -l out-f7005mv3
+echo '::endgroup::'
+
+echo '::group::Publish release'
+tag="build-${GITHUB_RUN_NUMBER:-0}-${GITHUB_RUN_ATTEMPT:-1}"
+gh release create "$tag" out-f7005mv3/* \
+  --repo "$GITHUB_REPOSITORY" \
+  --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
+  --notes "ZTE F7005MV3 only. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+echo '::endgroup::'
