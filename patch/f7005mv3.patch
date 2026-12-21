@@ -1,0 +1,112 @@
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
+index a6cedd7..23a8760 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
+@@ -319,6 +319,8 @@ fn read_device_compat_and_model() -> (String, String) {
+         "G100P-17N3".to_string()
+     } else if lc.contains("g100p-17n6") {
+         "G100P-17N6".to_string()
++    } else if lc.contains("f7005mv3") {
++        "F7005MV3".to_string()
+     } else if lc.contains("f7715tv3") {
+         "F7715TV3".to_string()
+     } else {
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs b/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
+index cb61735..2430d47 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
+@@ -95,6 +95,10 @@ impl BoardCapabilities {
+                     base = Self::g100p_17n6();
+                     break;
+                 }
++                "zte,f7005mv3" | "zte,zxhn-f7005mv3" => {
++                    base = Self::f7005mv3();
++                    break;
++                }
+                 _ => {}
+             }
+         }
+@@ -249,6 +253,35 @@ impl BoardCapabilities {
+         }
+     }
+ 
++    pub fn f7005mv3() -> Self {
++        Self {
++            board_id: "f7005mv3".to_string(),
++            compatible: "zte,f7005mv3".to_string(),
++            model: "ZTE ZXHN F7005MV3".to_string(),
++            board_vid: Some(5),
++            compat_version: "1.0".to_string(),
++            flash_topology: FlashTopology::SingleUbiNoRescue,
++            supports_automatic_slot_rollback: false,
++            board_maturity: SupportLevel::Experimental,
++            non_cma_ram_mib: 389.44,
++            tcf_pool_mib: 0,
++            cpu_opp_max_mhz: 1200,
++            hw_rate_slots_max: MAX_HW_RATE_SLOTS,
++            slot_33_policy: "reject_default",
++            usb_wan_d22: SupportLevel::Unsupported,
++            usb_wan_d22_status: UsbWanOffload::Unknown.as_str().to_string(),
++            usb_wan_d22_reason: "unverified_on_f7005mv3".to_string(),
++            fttr_uni56: SupportLevel::Unsupported,
++            fttr_vlan_aware_tx: false,
++            fttr_live_onu_verified: false,
++            fttr_matrix: FttrCapabilityMatrix::for_board(FttrBoardId::Unknown(
++                "f7005mv3".to_string(),
++            )),
++            olt_ownership: None,
++            nand_read_only_guard: false,
++        }
++    }
++
+     pub fn unknown_board() -> Self {
+         Self {
+             board_id: "unknown".to_string(),
+@@ -288,6 +321,7 @@ impl BoardCapabilities {
+             "g100s-17n3" => 14,
+             "g100p-17n3-256m" => 10,
+             "g100p-17n6" => 11,
++            "f7005mv3" => 5,
+             _ => 1,
+         }
+     }
+diff --git a/package/zte/zte-rs/crates/zte-ota/src/board.rs b/package/zte/zte-rs/crates/zte-ota/src/board.rs
+index 2df8f5d..821b35f 100644
+--- a/package/zte/zte-rs/crates/zte-ota/src/board.rs
++++ b/package/zte/zte-rs/crates/zte-ota/src/board.rs
+@@ -171,6 +171,7 @@ pub fn normalize_board(raw: &str) -> String {
+             "zte,g100p-17n6".to_string()
+         }
+         "zte_f7715tv3" => "zte,f7715tv3".to_string(),
++        "zte_f7005mv3" | "zte_zxhn-f7005mv3" => "zte,f7005mv3".to_string(),
+         _ => lowered,
+     }
+ }
+@@ -182,6 +183,7 @@ pub fn board_display_label(board: &str) -> &'static str {
+         "zte,g100p-17n3-256m" => "ZTE G100P-17N3 (256M)",
+         "zte,g100p-17n6" => "ZTE G100P-17N6 (512M)",
+         "zte,f7715tv3" => "ZTE F7715TV3 (256M)",
++        "zte,f7005mv3" => "ZTE ZXHN F7005MV3 (256M)",
+         _ => "Unknown ZTE Device",
+     }
+ }
+@@ -328,6 +330,19 @@ pub fn infer_compat_version(board: &str, parts: &[MtdPartition]) -> (Option<Stri
+                 )
+             }
+         }
++        "zte,f7005mv3" => {
++            if rescue.is_none() && u.size == 0x0e90_0000 {
++                (
++                    Some("1.0".to_string()),
++                    "256 MiB Flash / 233 MiB UBI layout (compat 1.0)".to_string(),
++                )
++            } else {
++                (
++                    None,
++                    format!("Unsupported F7005MV3 UBI layout (ubi=0x{:08x})", u.size),
++                )
++            }
++        }
+         _ => (None, "Unsupported device board".to_string()),
+     }
+ }
