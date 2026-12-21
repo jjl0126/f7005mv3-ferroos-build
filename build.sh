@@ -52,6 +52,7 @@ git clone --filter=blob:none "$UPSTREAM_REPO" src
 cd src
 git checkout "$UPSTREAM_COMMIT"
 git apply "$BUILD_REPO_DIR/patch/f7005mv3.patch"
+rm -f package/zte/ferro-web/src/views/wireless/radios.js package/zte/ferro-web/src/views/wireless/fttr.js
 cp "$BUILD_REPO_DIR/files/f7005mv3-istoreos-25.12.defconfig" configs/
 cp "$BUILD_REPO_DIR/files/95-f7005mv3-defaults" \
    target/linux/zte/zx279133/base-files/etc/uci-defaults/
