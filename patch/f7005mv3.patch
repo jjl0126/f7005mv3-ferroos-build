@@ -1,16 +1,3 @@
-diff --git a/package/zte/ferro-web/scripts/build.mjs b/package/zte/ferro-web/scripts/build.mjs
-index f7f9358..d6bacda 100644
---- a/package/zte/ferro-web/scripts/build.mjs
-+++ b/package/zte/ferro-web/scripts/build.mjs
-@@ -14,7 +14,7 @@ const WEB_ROOT = path.resolve(__dirname, '..');
- const SRC_DIR = path.join(WEB_ROOT, 'src');
- 
- const FIRST_SCREEN_BUDGET_BYTES = 96 * 1024; // 98,304 B gzip
--const FULL_SITE_BUDGET_BYTES = 256 * 1024;   // 262,144 B gzip
-+const FULL_SITE_BUDGET_BYTES = 260 * 1024;   // 266,240 B gzip (raised for device identification tables)
- 
- const FIRST_SCREEN_REL_PATHS = new Set([
-   'index.html',
 diff --git a/package/zte/ferro-web/src/lib/icons.js b/package/zte/ferro-web/src/lib/icons.js
 index 1e173ae..c288059 100644
 --- a/package/zte/ferro-web/src/lib/icons.js
@@ -136,6 +123,66 @@ index 1e173ae..c288059 100644
      const x = tab ? 8 : 10;
      r(x, 5, 36 - 2 * x, 26, 4, D);
      r(x + 1.5, 6.5, 33 - 2 * x, 23, 3, mi ? '#fc6 #f53 #b3a' : screen);
+diff --git a/package/zte/ferro-web/src/lib/router.js b/package/zte/ferro-web/src/lib/router.js
+index 7cc7454..210c31f 100644
+--- a/package/zte/ferro-web/src/lib/router.js
++++ b/package/zte/ferro-web/src/lib/router.js
+@@ -69,15 +69,13 @@ export const NAV_DOMAINS = [
+     id: 'F5',
+     menuId: 'M5',
+     key: 'wireless',
+-    title: '无线与组网',
++    title: 'Mesh 组网',
+     icon: 'wifi',
+     group: 'net',
+-    defaultSub: 'radios',
++    defaultSub: 'mesh',
+     routes: [
+-      { id: 'wifi7', route: 'wireless/wifi7', title: 'Wi-Fi 7 与射频' },
+-      { id: 'fttr', route: 'wireless/fttr', title: 'FTTR 从光猫' },
+-      { id: 'roam', route: 'wireless/roam', title: 'Mesh 与漫游' },
+-      { id: 'spectrum', route: 'wireless/spectrum', title: '信道分析' },
++      { id: 'mesh', route: 'wireless/mesh', title: 'Mesh 组网' },
++      { id: 'roaming', route: 'wireless/roaming', title: '无缝漫游' },
+     ],
+     subAliases: { radios: 'radios', ssids: 'ssids', mesh: 'mesh', roaming: 'roaming' },
+   },
+@@ -181,10 +179,8 @@ export const SIDEBAR_SUBMENUS = {
+     { route: 'wan/iptv', title: 'IPTV 专网' },
+   ],
+   wireless: [
+-    { route: 'wireless/radios', title: 'Wi-Fi 设置' },
+-    { route: 'wireless/roaming', title: '无缝漫游' },
+     { route: 'wireless/mesh', title: 'Mesh 组网' },
+-    { route: 'wireless/fttr', title: 'FTTR 从光猫' },
++    { route: 'wireless/roaming', title: '无缝漫游' },
+   ],
+   security: [
+     { route: 'security/firewall', title: '防火墙' },
+@@ -221,9 +217,11 @@ const SIDEBAR_SUB_ALIASES = {
+   'traffic/lowlat': 'traffic/qos',
+   'wan/ipv6': 'wan/interfaces',
+   'wan/usb': 'wan/multiwan',
+-  'wireless/ssids': 'wireless/radios',
+-  'wireless/wifi7': 'wireless/radios',
+-  'wireless/spectrum': 'wireless/radios',
++  'wireless/ssids': 'wireless/mesh',
++  'wireless/wifi7': 'wireless/mesh',
++  'wireless/spectrum': 'wireless/mesh',
++  'wireless/radios': 'wireless/mesh',
++  'wireless/fttr': 'wireless/mesh',
+   'wireless/roam': 'wireless/roaming',
+   'security/rules': 'security/firewall',
+   'security/ipsec': 'security/vpn',
+@@ -285,7 +283,7 @@ const EXTRA_SEARCH_ENTRIES = [
+   { domain: 'traffic', domainTitle: '流控与加速', route: 'traffic/limits', title: '单机硬件限速', keywords: '限速 速率 上行 下行 配额' },
+   { domain: 'wan', domainTitle: '宽带与光口', route: 'wan/interfaces', title: '网络接口 / 设备 / 全局网络选项', keywords: '接口 设备 网桥 lan wan wan6 pppoe ipv6 pd' },
+   { domain: 'wan', domainTitle: '宽带与光口', route: 'wan/multiwan', title: 'PPPoE 拨号与多线负载', keywords: '宽带 拨号 pppoe 多拨 重拨 账号 密码' },
+-  { domain: 'wireless', domainTitle: '无线与组网', route: 'wireless/radios', title: 'Wi-Fi 设置 (SSID / MLO / 射频)', keywords: 'wifi ssid 密码 名称 信道 频宽 功率 mlo mru 射频 2.4g 5g 访客' },
++  { domain: 'wireless', domainTitle: 'Mesh 组网', route: 'wireless/mesh', title: '有线 Mesh 组网 (中兴 / 易展 / EasyMesh)', keywords: 'mesh 组网 有线 中兴 易展 easymesh 1905 配对 子节点 漫游' },
+   { domain: 'security', domainTitle: '安全与 VPN', route: 'security/ddnsto', title: 'DDNSTO 远程控制', keywords: 'ddnsto 远程控制 内网穿透 webdav' },
+   { domain: 'security', domainTitle: '安全与 VPN', route: 'security/rules', title: '防火墙自定义规则', keywords: '防火墙 规则 端口 放行 拦截' },
+   { domain: 'security', domainTitle: '安全与 VPN', route: 'security/nat', title: 'NAT 端口转发与映射', keywords: '端口转发 端口映射 nat dmz' },
 diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
 index e0c0909..fd95dd0 100644
 --- a/package/zte/ferro-web/src/views/clients/index.js
@@ -195,7 +242,7 @@ index e0c0909..fd95dd0 100644
                      ),
                      h(
 diff --git a/package/zte/ferro-web/src/views/overview/index.js b/package/zte/ferro-web/src/views/overview/index.js
-index fbd19b0..a552d9b 100644
+index fbd19b0..0b23ea5 100644
 --- a/package/zte/ferro-web/src/views/overview/index.js
 +++ b/package/zte/ferro-web/src/views/overview/index.js
 @@ -16,6 +16,7 @@ import {
@@ -206,6 +253,15 @@ index fbd19b0..a552d9b 100644
    renderAppIconSvg,
    renderPortVisualSvg,
  } from '../../lib/icons.js';
+@@ -478,7 +479,7 @@ function buildPhysicalPorts(ctx, ov, fttrData) {
+   const sfpActive = hasSfp && Boolean(npu.sfp_active);
+   const sfpPresent = hasSfp && Boolean(npu.sfp_present);
+   const supportsFttr =
+-    boardId !== 'g100p-17n6' &&
++    boardId !== 'g100p-17n6' && boardId !== 'f7005mv3' &&
+     (fttrData?.capabilities?.supported === true ||
+       Boolean(fttrData?.olt_live) ||
+       fttrData?.capabilities?.supported !== false);
 @@ -725,7 +726,7 @@ function openAppModal(ctx, app) {
              h(
                'div',
@@ -242,6 +298,77 @@ index fbd19b0..a552d9b 100644
              h(
                'div',
                { style: { minWidth: 0 } },
+@@ -1603,11 +1604,11 @@ function renderResourcesSub(ctx, ov) {
+     }))
+   ));
+ 
+-  const engCard = renderCard(cardHead('硬件转发与无线射频引擎', renderBadge(m.hwF > 0 ? 'ok' : 'warn', m.hwF > 0 ? `NPU 硬件卸载 · ${m.hwR.pct ?? 0}%` : m.hwR.text)), h('div', { class: 'grid-4 res-bgrid' },
++  const engCard = renderCard(cardHead('硬件转发引擎', renderBadge(m.hwF > 0 ? 'ok' : 'warn', m.hwF > 0 ? `NPU 硬件卸载 · ${m.hwR.pct ?? 0}%` : m.hwR.text)), h('div', { class: 'grid-4 res-bgrid' },
+     bento('DDR 硬件流', renderBadge(m.hwF > 0 ? 'ok' : 'warn', m.hwF > 0 ? `${m.hwR.pct ?? 0}%` : '未命中'), [h('div', { class: `res-bento-val mono${m.hwF > 0 ? '' : ' is-warn'}` }, m.hwF > 0 ? `${m.ddrF} 流` : m.hwR.text), renderProgressBar(m.hwF > 0 ? m.hwR.pct ?? 0 : 0, m.hwF > 0 ? 'green' : 'amber')], `活跃连接 ${m.hwTot} 条`, 1),
+     bento('片上 ZCAM 槽位', renderBadge('info', `${zcPct}%`), [h('div', { class: 'res-bento-val mono' }, `${m.zcU}`, h('small', null, `/ ${m.zcC}`)), renderProgressBar(zcPct, 'blue')], '片上高速流表槽位', 0),
+     bento('NAT 与拥塞控制', null, [h('div', { class: 'row' }, renderBadge(m.off.fullcone_active ? 'ok' : 'muted', m.off.fullcone_active ? 'FullCone 已开启' : '标准 NAT'), renderBadge('info', (m.off.tcp_cc || 'bbr').toUpperCase()))], '硬件转发与拥塞算法', 0),
+-    bento('无线双频射频', navLink('wireless/radios', '射频设置 →'), [h('div', { class: 'row' }, ...(bands.length ? bands.map((b, i) => renderBadge('info', `${i === 0 ? '2.4G' : '5G'} CH${b.channel || '--'} · ${b.width_mhz || '--'}MHz`)) : [renderBadge('muted', '射频信息未采集')]))], ov?.wifi7_live?.mlo?.active ? 'Wi-Fi 7 MLO 双频并发中' : '2.4G / 5G 无线射频', 0)
++    bento('有线 Mesh 组网', navLink('wireless/mesh', 'Mesh 管理 →'), [h('div', { class: 'row' }, renderBadge('info', '中兴 / 易展 / EasyMesh'))], '本机无无线 · 主路由/主光猫', 0)
+   ));
+ 
+   return h('div', { class: 'stack' }, kpis, h('div', { class: 'grid-2 res-mid' }, cpuCard, memCard), engCard);
+diff --git a/package/zte/ferro-web/src/views/wan/pon.js b/package/zte/ferro-web/src/views/wan/pon.js
+index e134bf7..2830df4 100644
+--- a/package/zte/ferro-web/src/views/wan/pon.js
++++ b/package/zte/ferro-web/src/views/wan/pon.js
+@@ -281,8 +281,8 @@ export async function renderPonTab(ctx) {
+     const swTile = { padding: '14px 16px', borderRadius: '14px', background: 'var(--soft)', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '0' };
+     wrap.appendChild(renderCard(
+       h('div', { class: 'spread', style: { width: '100%' } },
+-        h('h3', null, '上下行光口激光开关'),
+-        isReplay ? renderBadge('warn', '只读回放已锁定') : h('span', { style: { fontSize: '12.5px', color: 'var(--muted)' } }, '实时独立控制上行入户光口与下行 FTTR 激光')),
++        h('h3', null, fttrSup === false ? '上行光口激光开关' : '上下行光口激光开关'),
++        isReplay ? renderBadge('warn', '只读回放已锁定') : h('span', { style: { fontSize: '12.5px', color: 'var(--muted)' } }, fttrSup === false ? '实时控制上行入户光口激光' : '实时独立控制上行入户光口与下行 FTTR 激光')),
+       h('div', { class: 'grid-2' },
+         h('div', { style: swTile },
+           h('div', { class: 'spread' },
+@@ -293,7 +293,7 @@ export async function renderPonTab(ctx) {
+             ponPresent ? renderBadge(isO5 ? 'ok' : initEn ? 'warn' : 'muted', isO5 ? 'O5 在线' : initEn ? (pon.o_state || '待注册') : '已停用') : null),
+           h('div', { class: 'mono', style: { fontSize: '12.5px', color: 'var(--ink-2)' } },
+             `发 TX ${ddm.tx_dbm != null ? `${Number(ddm.tx_dbm).toFixed(2)} dBm` : '--'} · 收 RX ${ddm.rx_dbm != null ? `${Number(ddm.rx_dbm).toFixed(2)} dBm` : '--'}`)),
+-        h('div', { style: swTile },
++        fttrSup === false ? null : h('div', { style: swTile },
+           h('div', { class: 'spread' },
+             h('div', { style: { minWidth: '0' } }, h('div', { style: { fontWeight: 640, fontSize: '14px' } }, '下行 FTTR 光口'), h('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, '接从光猫光口')),
+             dnSw),
+diff --git a/package/zte/ferro-web/src/views/wireless/index.js b/package/zte/ferro-web/src/views/wireless/index.js
+index 0eed6af..36e7d78 100644
+--- a/package/zte/ferro-web/src/views/wireless/index.js
++++ b/package/zte/ferro-web/src/views/wireless/index.js
+@@ -1,25 +1,10 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-// FerroOS 4.0 Wireless & Optical Mesh Hub
++// FerroOS 4.0 Wired Mesh Hub (no local radios on F7005MV3: main router/ONT only)
+ 
+-import { renderRadiosTab } from './radios.js';
+ import { renderRoamingTab } from './roaming.js';
+ import { renderMeshTab } from './mesh.js';
+-import { renderFttrTab } from './fttr.js';
+-
+-const VALID_SUBS = new Set(['radios', 'roaming', 'mesh', 'fttr']);
+ 
+ export async function renderView(ctx, subRoute) {
+-  const openSpectrum = subRoute === 'spectrum';
+-  const norm =
+-    subRoute === 'wifi7' || subRoute === 'ssids' || subRoute === 'spectrum'
+-      ? 'radios'
+-      : subRoute === 'roam'
+-        ? 'roaming'
+-        : subRoute;
+-  const active = VALID_SUBS.has(norm) ? norm : 'radios';
+-
+-  if (active === 'radios') return renderRadiosTab(ctx, { openSpectrum });
+-  if (active === 'roaming') return renderRoamingTab(ctx);
+-  if (active === 'mesh') return renderMeshTab(ctx);
+-  return renderFttrTab(ctx);
++  if (subRoute === 'roaming' || subRoute === 'roam') return renderRoamingTab(ctx);
++  return renderMeshTab(ctx);
+ }
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
 index a6cedd7..23a8760 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
