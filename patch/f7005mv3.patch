@@ -1,8 +1,8 @@
 diff --git a/package/zte/ferro-web/src/lib/icons.js b/package/zte/ferro-web/src/lib/icons.js
-index 1e173ae..c288059 100644
+index 1e173ae..1b602b6 100644
 --- a/package/zte/ferro-web/src/lib/icons.js
 +++ b/package/zte/ferro-web/src/lib/icons.js
-@@ -169,14 +169,109 @@ function pad({ p, l, c }, body = W, key = '#63c') {
+@@ -169,14 +169,143 @@ function pad({ p, l, c }, body = W, key = '#63c') {
    c(28, 15, 1.6, '#fb3');
  }
  
@@ -15,23 +15,29 @@ index 1e173ae..c288059 100644
 +  [/^(00:0a:eb|14:cc:20|30:b5:c2|50:c7:bf|54:c8:0f|60:32:b1)/, 'TP-Link'],
 +  [/^(bc:6c:96|00:b0:0c|c8:3a:35)/, '腾达'],
 +  [/^(00:19:c6|d4:76:ea|08:18:1a|34:4b:50|48:28:2f|68:72:51|74:a7:22)/, '中兴'],
-+  [/^(24:0a:c4|24:6f:28|30:ae:a4|3c:71:bf|40:f5:20)/, 'ESP'],
++  [/^(24:0a:c4|24:6f:28|30:ae:a4|3c:71:bf|40:f5:20|84:cc:a8|a4:cf:12|cc:50:e3|dc:4f:22|ec:fa:bc)/, 'ESP'],
++  [/^(00:03:93|00:0a:95|00:0d:93|00:1b:63|00:1c:b3|00:1d:4f|00:1e:c2|00:1f:5b|00:21:e9|00:22:41|00:23:12|00:23:32|00:23:6c|00:24:36|00:25:00|00:25:4b|00:25:bc|00:26:08|00:26:4a|00:26:b0|00:26:bb|3c:07:54|40:30:04|58:55:ca|60:33:4b|64:20:0c|68:96:7b|6c:40:08|70:56:81|78:31:c1|80:00:6e|84:38:35|88:1f:a1|8c:7c:92|90:72:40|98:01:a7|a4:67:06|a8:5b:78|ac:29:3a|b8:17:c2|bc:52:b7|c8:69:cd|cc:08:e0|d0:03:4b|d8:30:62|dc:2b:2a|e0:f8:47|e4:ce:8f|f0:18:98|f4:1b:a1|f8:1e:df)/, 'Apple'],
++  [/^(00:12:47|00:15:99|00:16:32|00:16:6b|00:16:db|00:17:c9|00:17:d5|00:18:af|00:1a:8a|00:1b:98|00:1c:43|00:1d:25|00:1d:f6|00:1e:7d|00:1e:e1|00:1f:cc|00:21:19|00:21:d1|00:21:fb|00:23:39|00:23:d6|00:24:54|00:24:90|00:24:e9|00:26:37|5c:3c:27|78:1f:db|8c:77:12|a0:07:98|b0:df:3a|c0:bd:d1|d0:66:7b|e8:50:8b|f0:25:b7|f8:04:2e)/, '三星'],
++  [/^(08:d2:61|e8:4a:54|e8:0d:79)/, '美的/酷客'],
++  [/^(08:2f:e6|78:da:07|d4:6e:0e)/, '天猫精灵'],
++  [/^(00:1b:21|00:1c:c0|00:1e:64|00:21:5c|00:21:6a|00:22:fa|00:24:d6|00:26:c6|3c:97:0e|5c:51:4f|64:d4:da|68:17:29|74:e5:0b|7c:5c:f8|8c:70:5a|94:e9:79|a0:36:9f|a4:34:d9|ac:7b:a1|b4:2e:99|bc:77:37|c4:85:08|d8:cb:8a|e8:6a:64|f8:16:54|fc:77:74)/, 'Intel电脑'],
++  [/^(00:e0:4c|52:54:00|00:0c:29|00:50:56|08:00:27)/, '电脑/虚拟机'],
 +];
 +const HOST_RULES = [
 +  [/chuangmi|camera|ipc|webcam|摄像头|监控|ezviz|萤石|imou|乐橙|hikvision|海康|dahua|大华/i, 'camera', '摄像头'],
-+  [/waterhea|热水器/i, 'appliance', '热水器'],
-+  [/hood|油烟机/i, 'appliance', '油烟机'],
-+  [/airer|晾衣/i, 'appliance', '晾衣架'],
++  [/waterhea|热水器/i, 'waterheater', '热水器'],
++  [/hood|油烟机/i, 'hood', '油烟机'],
++  [/airer|晾衣/i, 'airer', '晾衣架'],
 +  [/air.?condition|空调|mibt/i, 'ac', '空调'],
-+  [/fridge|冰箱/i, 'appliance', '冰箱'],
-+  [/washer|洗衣/i, 'appliance', '洗衣机'],
++  [/fridge|冰箱/i, 'fridge', '冰箱'],
++  [/washer|洗衣/i, 'washer', '洗衣机'],
 +  [/cuco|plug|插座|socket/i, 'plug', '智能插座'],
 +  [/gtop-light|yeelight|light|bulb|lamp|灯/i, 'light', '智能灯'],
 +  [/tmall|genie|天猫精灵|小爱|speaker|音箱|echo|homepod|soundbar/i, 'speaker', '智能音箱'],
 +  [/tenda|router|路由器|gateway|网关|tp-?link|tplink|mercury|水星|fast|迅捷|zte|中兴|h3c|ruijie|锐捷|ubnt|unifi|openwrt|zwrt|ferro/i, 'router', '路由器'],
 +  [/iqoo|vivo|oppo|oneplus|一加|honor|荣耀|huawei|华为|pixel|galaxy|samsung|三星|iphone|redmi|phone|手机/i, 'phone', '手机'],
 +  [/pad|tablet|平板|ipad/i, 'tablet', '平板'],
-+  [/macbook|thinkpad|laptop|notebook|笔记本|desktop|imac|windows|pc[-_]|电脑/i, 'laptop', '电脑'],
++  [/macbook|thinkpad|laptop|notebook|笔记本|desktop|imac|windows|pc[-_]|[-_]pc$|电脑|surface|matebook|magicbook|redmibook|legion|拯救者/i, 'laptop', '电脑'],
 +  [/tv|电视|盒子|mibox|shield/i, 'tv', '电视/盒子'],
 +  [/nas|server|服务器|synology|群晖|qnap|威联通/i, 'nas', 'NAS/服务器'],
 +  [/ps5|ps4|xbox|switch|game|游戏/i, 'game', '游戏机'],
@@ -62,7 +68,10 @@ index 1e173ae..c288059 100644
 +    }
 +  }
 +  if (host) return { type: 'unknown', label: '设备', vendor, name: host, randomized };
-+  if (vendor) return { type: vendor === 'ESP' ? 'iot' : 'unknown', label: vendor === 'ESP' ? 'IoT 设备' : '设备', vendor, name: vendor + (vendor === 'ESP' ? ' IoT设备' : '设备'), randomized };
++  if (vendor) {
++    const vt = { ESP: 'iot', Apple: 'phone', '三星': 'phone', '小米': 'iot', '华为': 'phone', 'TP-Link': 'router', '腾达': 'router', '中兴': 'router', '美的/酷客': 'appliance', '天猫精灵': 'speaker', Intel电脑: 'laptop', '电脑/虚拟机': 'laptop' }[vendor] || 'unknown';
++    return { type: vt, label: '设备', vendor, name: vendor + (vendor === 'ESP' ? ' IoT设备' : '设备'), randomized };
++  }
 +  return { type: 'unknown', label: '设备', vendor, name: randomized ? '随机MAC设备' : '未命名设备', randomized };
 +}
 +
@@ -100,7 +109,32 @@ index 1e173ae..c288059 100644
 +    c(10, 21, 1.4, G);
 +    c(15, 21, 1.4, A);
 +    l('M20 21h7', W, 1.6);
-+  } else if (devType === 'appliance' || devType === 'iot' || devType === 'robot' || devType === 'printer' || devType === 'watch') {
++  } else if (devType === 'waterheater') {
++    r(11, 5, 14, 24, 6, steel); r(14, 9, 8, 9, 2, screen); p('M18 21q3 3 0 5q-3-2 0-5Z', B);
++  } else if (devType === 'hood') {
++    p('M13 6h10l5 10H8Z', steel); r(6, 18, 24, 4, 2, D); l('M12 25q0 3-2 4M18 25v5M24 25q0 3 2 4', B, 1.5);
++  } else if (devType === 'airer') {
++    l('M8 9h20M18 9v4', D, 2); p('M18 13l-7 8h14Z', 'none'); l('M11 21l7-8 7 8M13 25h10', B, 1.8);
++  } else if (devType === 'fridge') {
++    r(11, 5, 14, 26, 3, steel); l('M11 15h14', D, 1.6); l('M22 9v4M22 18v5', D, 1.8);
++  } else if (devType === 'washer') {
++    r(9, 6, 18, 24, 3, steel); c(18, 19, 6, screen); c(18, 19, 3.5, W, 0.5); c(13, 10, 1.2, G); l('M17 10h6', D, 1.6);
++  } else if (devType === 'tv') {
++    l('M18 23v4m-6 0h12', D); r(4, 8, 28, 16, 3, D); r(6, 10, 24, 12, 2, screen); p('M16 12L22 16L16 20Z');
++  } else if (devType === 'nas') {
++    r(8, 6, 20, 24, 4, D);
++    for (let y = 8; y < 28; y += 7) { r(10, y, 16, 6, 1.5, '#89b #457'); r(12, y + 2, 7, 2, 1, D); c(23, y + 3, 1, G); }
++  } else if (devType === 'game') {
++    pad(a, screen, W);
++  } else if (devType === 'watch') {
++    r(13, 3, 10, 6, 2, D); r(13, 27, 10, 6, 2, D); r(10, 9, 16, 18, 5, D); r(12, 11, 12, 14, 3, screen); l('M18 14v4l3 2', W, 1.6);
++  } else if (devType === 'printer') {
++    r(12, 5, 12, 7, 1, W); r(6, 12, 24, 10, 3, D); r(11, 20, 14, 9, 1, W); l('M14 24h8M14 27h8', B, 1.4); c(26, 16, 1.2, G);
++  } else if (devType === 'robot') {
++    c(18, 19, 11, steel); c(18, 19, 7, W, 0.6); c(18, 15, 2.5, screen); c(13, 23, 1.3, G);
++  } else if (devType === 'laptop') {
++    r(6, 8, 24, 17, 3, D); r(8, 10, 20, 13, 1, screen); p('M3 25H33L30 28H6Z', steel); r(15, 25, 6, 1, 1, D);
++  } else if (devType === 'appliance' || devType === 'iot') {
 +    r(8, 7, 20, 22, 5, steel);
 +    r(11, 10, 14, 10, 3, screen);
 +    c(18, 25, 2, B);
@@ -114,7 +148,7 @@ index 1e173ae..c288059 100644
      r(5, 8, 26, 14, 4, steel);
      r(6, 9, 24, 9, 3, W);
      r(8, 18, 20, 2, 1, D);
-@@ -201,7 +296,7 @@ export function renderDeviceIconSvg(hostname, accessType, mldSta) {
+@@ -201,7 +330,7 @@ export function renderDeviceIconSvg(hostname, accessType, mldSta) {
      r(8, 10, 20, 13, 1, screen);
      p('M3 25H33L30 28H6Z', steel);
      r(15, 25, 6, 1, 1, D);
