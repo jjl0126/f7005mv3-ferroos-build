@@ -1,3 +1,247 @@
+diff --git a/package/zte/ferro-web/scripts/build.mjs b/package/zte/ferro-web/scripts/build.mjs
+index f7f9358..d6bacda 100644
+--- a/package/zte/ferro-web/scripts/build.mjs
++++ b/package/zte/ferro-web/scripts/build.mjs
+@@ -14,7 +14,7 @@ const WEB_ROOT = path.resolve(__dirname, '..');
+ const SRC_DIR = path.join(WEB_ROOT, 'src');
+ 
+ const FIRST_SCREEN_BUDGET_BYTES = 96 * 1024; // 98,304 B gzip
+-const FULL_SITE_BUDGET_BYTES = 256 * 1024;   // 262,144 B gzip
++const FULL_SITE_BUDGET_BYTES = 260 * 1024;   // 266,240 B gzip (raised for device identification tables)
+ 
+ const FIRST_SCREEN_REL_PATHS = new Set([
+   'index.html',
+diff --git a/package/zte/ferro-web/src/lib/icons.js b/package/zte/ferro-web/src/lib/icons.js
+index 1e173ae..c288059 100644
+--- a/package/zte/ferro-web/src/lib/icons.js
++++ b/package/zte/ferro-web/src/lib/icons.js
+@@ -169,14 +169,109 @@ function pad({ p, l, c }, body = W, key = '#63c') {
+   c(28, 15, 1.6, '#fb3');
+ }
+ 
+-export function renderDeviceIconSvg(hostname, accessType, mldSta) {
++
++// ---- Device identification: hostname keywords first, MAC OUI vendor second ----
++const OUI_VENDOR = [
++  [/^(78:df:72|c4:93:bb|64:09:80|78:11:dc|8c:be:be|f0:b4:29|28:6c:07)/, '小米'],
++  [/^(00:e0:fc|04:bd:70|08:19:a6|18:c5:8a|24:31:54|28:31:52)/, '华为'],
++  [/^(00:0a:eb|14:cc:20|30:b5:c2|50:c7:bf|54:c8:0f|60:32:b1)/, 'TP-Link'],
++  [/^(bc:6c:96|00:b0:0c|c8:3a:35)/, '腾达'],
++  [/^(00:19:c6|d4:76:ea|08:18:1a|34:4b:50|48:28:2f|68:72:51|74:a7:22)/, '中兴'],
++  [/^(24:0a:c4|24:6f:28|30:ae:a4|3c:71:bf|40:f5:20)/, 'ESP'],
++];
++const HOST_RULES = [
++  [/chuangmi|camera|ipc|webcam|摄像头|监控|ezviz|萤石|imou|乐橙|hikvision|海康|dahua|大华/i, 'camera', '摄像头'],
++  [/waterhea|热水器/i, 'appliance', '热水器'],
++  [/hood|油烟机/i, 'appliance', '油烟机'],
++  [/airer|晾衣/i, 'appliance', '晾衣架'],
++  [/air.?condition|空调|mibt/i, 'ac', '空调'],
++  [/fridge|冰箱/i, 'appliance', '冰箱'],
++  [/washer|洗衣/i, 'appliance', '洗衣机'],
++  [/cuco|plug|插座|socket/i, 'plug', '智能插座'],
++  [/gtop-light|yeelight|light|bulb|lamp|灯/i, 'light', '智能灯'],
++  [/tmall|genie|天猫精灵|小爱|speaker|音箱|echo|homepod|soundbar/i, 'speaker', '智能音箱'],
++  [/tenda|router|路由器|gateway|网关|tp-?link|tplink|mercury|水星|fast|迅捷|zte|中兴|h3c|ruijie|锐捷|ubnt|unifi|openwrt|zwrt|ferro/i, 'router', '路由器'],
++  [/iqoo|vivo|oppo|oneplus|一加|honor|荣耀|huawei|华为|pixel|galaxy|samsung|三星|iphone|redmi|phone|手机/i, 'phone', '手机'],
++  [/pad|tablet|平板|ipad/i, 'tablet', '平板'],
++  [/macbook|thinkpad|laptop|notebook|笔记本|desktop|imac|windows|pc[-_]|电脑/i, 'laptop', '电脑'],
++  [/tv|电视|盒子|mibox|shield/i, 'tv', '电视/盒子'],
++  [/nas|server|服务器|synology|群晖|qnap|威联通/i, 'nas', 'NAS/服务器'],
++  [/ps5|ps4|xbox|switch|game|游戏/i, 'game', '游戏机'],
++  [/watch|手表|band|手环/i, 'watch', '手表/手环'],
++  [/printer|打印/i, 'printer', '打印机'],
++  [/roborock|石头|ecovacs|科沃斯|dreame|追觅|robot|扫地/i, 'robot', '扫地机器人'],
++  [/midea|美的|gree|格力|haier|海尔/i, 'appliance', '家电'],
++  [/xiaomi|小米|miio|iot|智能/i, 'iot', '智能设备'],
++  [/android|安卓/i, 'phone', '安卓设备'],
++  [/apple|苹果|mac/i, 'laptop', 'Apple 设备'],
++];
++export function identifyDevice(hostname, mac) {
++  const host = String(hostname || '').trim();
++  const m = String(mac || '').toLowerCase();
++  const vendor = (OUI_VENDOR.find(([re]) => re.test(m)) || [])[1] || '';
++  const randomized = /^[0-9a-f][26ae]:/.test(m);
++  for (const [re, type, label] of HOST_RULES) {
++    if (re.test(host)) {
++      let name = host;
++      if (/^chuangmi/i.test(host)) name = '创米摄像头';
++      else if (/^xiaomi[-_]/i.test(host)) name = '小米' + label;
++      else if (/^cuco/i.test(host)) name = '酷客' + label;
++      else if (/tmall|genie/i.test(host)) name = '天猫精灵';
++      else if (/^midea/i.test(host)) name = '美的' + label;
++      else if (/^tenda/i.test(host)) name = '腾达路由器';
++      else if (/^gtop/i.test(host)) name = label;
++      return { type, label, vendor, name, randomized };
++    }
++  }
++  if (host) return { type: 'unknown', label: '设备', vendor, name: host, randomized };
++  if (vendor) return { type: vendor === 'ESP' ? 'iot' : 'unknown', label: vendor === 'ESP' ? 'IoT 设备' : '设备', vendor, name: vendor + (vendor === 'ESP' ? ' IoT设备' : '设备'), randomized };
++  return { type: 'unknown', label: '设备', vendor, name: randomized ? '随机MAC设备' : '未命名设备', randomized };
++}
++
++export function renderDeviceIconSvg(hostname, accessType, mldSta, mac) {
+   const a = tile(36, '#f7fcff #d5e5fb'), { svg, r, p, c, l } = a;
+   const host = String(hostname || '');
++  const devType = identifyDevice(host, mac).type;
+   const acc = String(accessType || '');
+   const has = (re) => re.test(host);
+   const screen = '#4ef #26e #42a';
+   const tab = has(/pad|tablet|平板/i), mi = has(/xiaomi|小米|android|安卓|redmi/i);
+-  if (has(/air.?condition|mibt|iot|空调/i)) {
++  if (devType === 'camera') {
++    r(7, 7, 22, 22, 7, screen);
++    c(18, 18, 7, W, 0.3);
++    c(18, 18, 4);
++    c(18, 18, 2, B);
++  } else if (devType === 'light') {
++    c(18, 16, 8, gold);
++    r(14, 24, 8, 3, 1, D);
++    l('M18 4v3M8 8l2 2M28 8l-2 2', B, 1.6);
++  } else if (devType === 'plug') {
++    r(9, 9, 18, 18, 4, W);
++    r(9, 9, 18, 18, 4, 'none');
++    c(14, 16, 1.6, D);
++    c(22, 16, 1.6, D);
++    l('M18 20v4', B, 2);
++  } else if (devType === 'speaker') {
++    r(11, 6, 14, 24, 6, D);
++    c(18, 21, 5, screen);
++    c(18, 12, 2, A);
++  } else if (devType === 'router') {
++    l('M12 16V7M24 16V7', D, 2);
++    r(5, 16, 26, 10, 3, D);
++    c(10, 21, 1.4, G);
++    c(15, 21, 1.4, A);
++    l('M20 21h7', W, 1.6);
++  } else if (devType === 'appliance' || devType === 'iot' || devType === 'robot' || devType === 'printer' || devType === 'watch') {
++    r(8, 7, 20, 22, 5, steel);
++    r(11, 10, 14, 10, 3, screen);
++    c(18, 25, 2, B);
++  } else if (devType === 'ac') {
++    r(5, 8, 26, 14, 4, steel);
++    r(6, 9, 24, 9, 3, W);
++    r(8, 18, 20, 2, 1, D);
++    c(26, 14, 1, G);
++    l('M11 23q0 3-2 4M17 23v5M23 23q0 3 2 4', B, 1.5);
++  } else if (has(/air.?condition|mibt|iot|空调/i)) {
+     r(5, 8, 26, 14, 4, steel);
+     r(6, 9, 24, 9, 3, W);
+     r(8, 18, 20, 2, 1, D);
+@@ -201,7 +296,7 @@ export function renderDeviceIconSvg(hostname, accessType, mldSta) {
+     r(8, 10, 20, 13, 1, screen);
+     p('M3 25H33L30 28H6Z', steel);
+     r(15, 25, 6, 1, 1, D);
+-  } else if (tab || mi || has(/iphone|apple|苹果|手机/i)) {
++  } else if (tab || mi || devType === 'phone' || devType === 'tablet' || has(/iphone|apple|苹果|手机/i)) {
+     const x = tab ? 8 : 10;
+     r(x, 5, 36 - 2 * x, 26, 4, D);
+     r(x + 1.5, 6.5, 33 - 2 * x, 23, 3, mi ? '#fc6 #f53 #b3a' : screen);
+diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
+index e0c0909..fd95dd0 100644
+--- a/package/zte/ferro-web/src/views/clients/index.js
++++ b/package/zte/ferro-web/src/views/clients/index.js
+@@ -12,7 +12,7 @@ import {
+   renderSignalBars,
+   renderStatTile,
+ } from '../../lib/ui-kit.js';
+-import { renderDeviceIconSvg } from '../../lib/icons.js';
++import { renderDeviceIconSvg, identifyDevice } from '../../lib/icons.js';
+ 
+ const GROUPS_STORAGE_KEY = 'ferro_client_groups_v1';
+ const POLICIES_STORAGE_KEY = 'ferro_client_policies_v1';
+@@ -178,11 +178,11 @@ function openClientControlModal(ctx, client, initialTab, onDone) {
+       h(
+         'div',
+         { class: 'row', style: { gap: '12px' } },
+-        renderDeviceIconSvg(currentClient.hostname, wifi ? 'wifi' : 'wired', mlo),
++        renderDeviceIconSvg(currentClient.hostname, wifi ? 'wifi' : 'wired', mlo, currentClient.mac),
+         h(
+           'div',
+           null,
+-          h('div', { style: { fontSize: '15px', fontWeight: 660 } }, currentClient.hostname || '未命名设备'),
++          h('div', { style: { fontSize: '15px', fontWeight: 660 } }, identifyDevice(currentClient.hostname, currentClient.mac).name),
+           h(
+             'div',
+             { class: 'mono', style: { fontSize: '12px', color: 'var(--muted)' } },
+@@ -767,11 +767,11 @@ function openCreateGroupModal(ctx, onlineClients, editGroup, onSaved) {
+             h(
+               'div',
+               { class: 'row', style: { gap: '10px' } },
+-              renderDeviceIconSvg(c.hostname, isWifiClient(c) ? 'wifi' : 'wired', isMloClient(c)),
++              renderDeviceIconSvg(c.hostname, isWifiClient(c) ? 'wifi' : 'wired', isMloClient(c), c.mac),
+               h(
+                 'div',
+                 null,
+-                h('div', { style: { fontWeight: 600, fontSize: '13px' } }, c.hostname || '未命名设备'),
++                h('div', { style: { fontWeight: 600, fontSize: '13px' } }, identifyDevice(c.hostname, c.mac).name),
+                 h('div', { class: 'mono', style: { fontSize: '11.5px', color: 'var(--muted)' } }, `${c.ip || '--'} · ${m}`)
+               )
+             ),
+@@ -1520,14 +1520,14 @@ export async function renderView(ctx, subRoute) {
+                     title: '点击打开终端控制弹窗',
+                     onClick: () => openClientControlModal(ctx, r, 'info', loadAndRender),
+                   },
+-                  renderDeviceIconSvg(r.hostname, wifi ? 'wifi' : 'wired', mlo),
++                  renderDeviceIconSvg(r.hostname, wifi ? 'wifi' : 'wired', mlo, r.mac),
+                   h(
+                     'div',
+                     { style: { minWidth: 0 } },
+                     h(
+                       'div',
+                       { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
+-                      h('span', { style: { fontWeight: 630, color: 'var(--ink)' } }, r.hostname || '未命名设备'),
++                      h('span', { style: { fontWeight: 630, color: 'var(--ink)' } }, identifyDevice(r.hostname, r.mac).name),
+                       r.blocked ? renderBadge('danger', '已断网') : null
+                     ),
+                     h(
+diff --git a/package/zte/ferro-web/src/views/overview/index.js b/package/zte/ferro-web/src/views/overview/index.js
+index fbd19b0..a552d9b 100644
+--- a/package/zte/ferro-web/src/views/overview/index.js
++++ b/package/zte/ferro-web/src/views/overview/index.js
+@@ -16,6 +16,7 @@ import {
+ } from '../../lib/ui-kit.js';
+ import {
+   renderDeviceIconSvg,
++  identifyDevice,
+   renderAppIconSvg,
+   renderPortVisualSvg,
+ } from '../../lib/icons.js';
+@@ -725,7 +726,7 @@ function openAppModal(ctx, app) {
+             h(
+               'div',
+               { class: 'adr-main' },
+-              renderDeviceIconSvg(d.name, 'wifi', false),
++              renderDeviceIconSvg(d.name, 'wifi', false, d.mac),
+               h(
+                 'div',
+                 { style: { minWidth: 0 } },
+@@ -859,7 +860,7 @@ function openClientQuickModal(ctx, client, onUpdated) {
+       h(
+         'div',
+         { class: 'row', style: { alignItems: 'center', gap: '12px' } },
+-        renderDeviceIconSvg(displayName, isWifi ? 'wifi' : 'wired', Boolean(client.mld_sta || client.access === 'MLO')),
++        renderDeviceIconSvg(client.hostname || displayName, isWifi ? 'wifi' : 'wired', Boolean(client.mld_sta || client.access === 'MLO'), client.mac),
+         h(
+           'div',
+           null,
+@@ -1376,7 +1377,7 @@ function renderClientsListBody(ctx, clients, onRefreshClients) {
+         key: 'hostname',
+         label: '在线设备',
+         render: (c) => {
+-          const name = c.hostname && c.hostname !== '*' ? c.hostname : c.mac || '终端设备';
++          const name = identifyDevice(c.hostname && c.hostname !== '*' ? c.hostname : '', c.mac).name;
+           const isWifi =
+             c.access_type === 'wireless' ||
+             c.access === 'MLO' ||
+@@ -1387,7 +1388,7 @@ function renderClientsListBody(ctx, clients, onRefreshClients) {
+           return h(
+             'div',
+             { class: 'row', style: { flexWrap: 'nowrap', gap: '10px' } },
+-            renderDeviceIconSvg(name, isWifi ? 'wifi' : 'wired', isMlo),
++            renderDeviceIconSvg(c.hostname, isWifi ? 'wifi' : 'wired', isMlo, c.mac),
+             h(
+               'div',
+               { style: { minWidth: 0 } },
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
 index a6cedd7..23a8760 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
