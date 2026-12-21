@@ -184,7 +184,7 @@ index 7cc7454..210c31f 100644
    { domain: 'security', domainTitle: '安全与 VPN', route: 'security/rules', title: '防火墙自定义规则', keywords: '防火墙 规则 端口 放行 拦截' },
    { domain: 'security', domainTitle: '安全与 VPN', route: 'security/nat', title: 'NAT 端口转发与映射', keywords: '端口转发 端口映射 nat dmz' },
 diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
-index e0c0909..fd95dd0 100644
+index e0c0909..64878eb 100644
 --- a/package/zte/ferro-web/src/views/clients/index.js
 +++ b/package/zte/ferro-web/src/views/clients/index.js
 @@ -12,7 +12,7 @@ import {
@@ -224,6 +224,15 @@ index e0c0909..fd95dd0 100644
                  h('div', { class: 'mono', style: { fontSize: '11.5px', color: 'var(--muted)' } }, `${c.ip || '--'} · ${m}`)
                )
              ),
+@@ -1419,7 +1419,7 @@ export async function renderView(ctx, subRoute) {
+         blockedCnt > 0 ? `共发现 ${all.length} 台 · 已断网 ${blockedCnt} 台` : `共发现 ${all.length} 台设备`,
+         'ok'
+       ),
+-      renderStatTile('无线接入', String(wifiCnt), mloCnt > 0 ? `含 Wi-Fi 7 MLO ${mloCnt} 台` : 'Wi-Fi 7 / Wi-Fi 6', 'info'),
++      renderStatTile('无线接入', String(wifiCnt), 'Mesh AP 无线终端', 'info'),
+       renderStatTile('有线接入', String(wiredCnt), '2.5G / 千兆网口', 'neutral'),
+       renderStatTile('硬件限速槽位', `${limitedCnt}/${maxSlots}`, slotSub, limitedCnt >= 28 ? 'warn' : 'neutral')
+     );
 @@ -1520,14 +1520,14 @@ export async function renderView(ctx, subRoute) {
                      title: '点击打开终端控制弹窗',
                      onClick: () => openClientControlModal(ctx, r, 'info', loadAndRender),
@@ -312,6 +321,62 @@ index fbd19b0..0b23ea5 100644
    ));
  
    return h('div', { class: 'stack' }, kpis, h('div', { class: 'grid-2 res-mid' }, cpuCard, memCard), engCard);
+diff --git a/package/zte/ferro-web/src/views/system/setup.js b/package/zte/ferro-web/src/views/system/setup.js
+index fc0d52a..09a2968 100644
+--- a/package/zte/ferro-web/src/views/system/setup.js
++++ b/package/zte/ferro-web/src/views/system/setup.js
+@@ -15,7 +15,7 @@ const PILL_ST = 'height:auto;min-height:32px;padding:5px 12px;max-width:100%;whi
+ 
+ const STEPS = [
+   [1, '宽带与签约带宽', '光口/带宽'],
+-  [2, 'Wi-Fi 7 满速配置', '160MHz/MLO'],
++  [2, 'Mesh AP 满速配置', '频宽/漫游'],
+   [3, '加速场景与 DNS', '硬解/解析'],
+   [4, '清单对比与应用', '一键验收'],
+ ];
+@@ -29,7 +29,7 @@ const BW = [
+ ];
+ 
+ const MODES = [
+-  ['max_speed', '极速满血模式（推荐）', '测速首选', 'info', 'NPU 硬件 NAT 卸载 + WOE 无线卸载 + 多核数据包引导 + 满带宽匹配，跑满千兆/2.5G'],
++  ['max_speed', '极速满血模式（推荐）', '测速首选', 'info', 'NPU 硬件 NAT 卸载 + 多核数据包引导 + Mesh AP 频宽/漫游优化 + 满带宽匹配，跑满千兆/2.5G'],
+   ['gaming', '电竞低延迟模式', '低抖动', 'ok', '硬件卸载 + 防缓冲膨胀（Autorate）+ 游戏低延迟队列调度（AQL=gaming）'],
+   ['balanced', '均衡省心模式', '全家共享', 'muted', '多设备影音、办公与下载稳定不卡顿'],
+ ];
+@@ -117,13 +117,13 @@ function ringSvg(sc) {
+ function heroBadges(c = {}) {
+   const rx = numF(c.pon_rx_dbm, 1);
+   const stB = (k, v, ok, no, nt) => B(v === true ? 'ok' : v === false ? nt : 'muted', v === true ? ok : v === false ? no : `${k}:${NA}`);
+-  const mlo = c.wifi_mlo_active === true ? B('ok', 'MLO 已激活') : c.wifi_mlo === true && c.wifi_mlo_active === false ? B('warn', 'MLO 待激活') : stB('MLO', c.wifi_mlo ?? c.wifi_mlo_active, 'MLO 已开', 'MLO 未开启', 'warn');
++  const mlo = c.mesh_mode ? B('ok', 'Mesh AP 主控') : c.wifi_mlo_active === true ? B('ok', 'MLO 已激活') : c.wifi_mlo === true && c.wifi_mlo_active === false ? B('warn', 'MLO 待激活') : stB('MLO', c.wifi_mlo ?? c.wifi_mlo_active, 'MLO 已开', 'MLO 未开启', 'warn');
+   const pm = ponModeLbl(c.pon_mode);
+   const pOk = isPonOnline(c.pon_o_state, c);
+   return [
+     c.pon_o_state ? B(pOk ? 'ok' : 'warn', `${pm || '光口'} ${c.pon_o_state}${rx ? ` ${rx}dBm` : ''}`) : B('muted', `光口:${NA}`),
+     stB('NPU', c.npu_ready, 'NPU 就绪', 'NPU 未就绪', 'danger'),
+-    stB('WOE', c.woe_active, 'WOE 活跃', 'WOE 未活跃', 'warn'),
++    c.mesh_mode ? B('ok', '有线 Mesh 回程') : stB('WOE', c.woe_active, 'WOE 活跃', 'WOE 未活跃', 'warn'),
+     mlo,
+   ];
+ }
+@@ -327,10 +327,14 @@ export async function renderSetupWizardView(ctx) {
+     sh();
+ 
+     return card(2, dv('stack',
+-      swRow('开启 5GHz 160MHz 满血频宽 + 国家码 CN 满发射功率', `5G:${c.wifi_5g_htmode || NA} · ${c.wifi_country || NA}`, chk('wifi_optimize', true)),
+-      swRow('开启 Wi-Fi 7 MLO 双频聚合', c.wifi_mlo_supported === false ? (c.wifi_mlo_reason || '当前配置暂不支持 MLO（请先关闭 802.11r 快速漫游）') : '2.4GHz + 5GHz 双链路聚合', chk('wifi_mlo', false, dis || c.wifi_mlo_supported === false), dis || c.wifi_mlo_supported === false),
++      c.mesh_mode
++        ? swRow('Mesh AP 频宽优化（5G 80/160MHz · 2.4G 20MHz）', `当前下发 5G:${c.wifi_5g_htmode || '自动'}，在 Mesh 组网页调整信道/频宽/功率`, chk('wifi_optimize', true))
++        : swRow('开启 5GHz 160MHz 满血频宽 + 国家码 CN 满发射功率', `5G:${c.wifi_5g_htmode || NA} · ${c.wifi_country || NA}`, chk('wifi_optimize', true)),
++      c.mesh_mode
++        ? swRow('Mesh 无缝漫游 + 频段引导（802.11r/k/v）', '在无缝漫游页开启后同步全部子节点', chk('wifi_mlo', false, dis), dis)
++        : swRow('开启 Wi-Fi 7 MLO 双频聚合', c.wifi_mlo_supported === false ? (c.wifi_mlo_reason || '当前配置暂不支持 MLO（请先关闭 802.11r 快速漫游）') : '2.4GHz + 5GHz 双链路聚合', chk('wifi_mlo', false, dis || c.wifi_mlo_supported === false), dis || c.wifi_mlo_supported === false),
+       h('div', { class: 'stack', style: `${BOX};gap:10px` },
+-        dv('spread', h('strong', null, '修改主 Wi-Fi（可选）'), B('info', '留空保持现状，不让家中设备重新连网')),
++        dv('spread', h('strong', null, c.mesh_mode ? '修改 Mesh AP 信号（可选）' : '修改主 Wi-Fi（可选）'), B('info', '留空保持现状，不让家中设备重新连网')),
+         dv('form-grid',
+           fl('新 Wi-Fi 名称', inEl({ type: 'text', maxlength: 32, disabled: dis, value: f.wifi_ssid, placeholder: c.wifi_ssid ? `当前：${c.wifi_ssid}` : '留空不变' }, (v) => set('wifi_ssid', v))),
+           fl('新 Wi-Fi 密码（>=8 位）', pwIn(f.wifi_password, st.fPw, '留空不变', dis, (v) => { set('wifi_password', v); sh(); }, () => (st.fPw = !st.fPw)), hint)
 diff --git a/package/zte/ferro-web/src/views/wan/pon.js b/package/zte/ferro-web/src/views/wan/pon.js
 index e134bf7..2830df4 100644
 --- a/package/zte/ferro-web/src/views/wan/pon.js
@@ -370,10 +435,10 @@ index 0eed6af..36e7d78 100644
 +  return renderMeshTab(ctx);
  }
 diff --git a/package/zte/ferro-web/src/views/wireless/mesh.js b/package/zte/ferro-web/src/views/wireless/mesh.js
-index ccd43b7..9fb5974 100644
+index ccd43b7..a7221e8 100644
 --- a/package/zte/ferro-web/src/views/wireless/mesh.js
 +++ b/package/zte/ferro-web/src/views/wireless/mesh.js
-@@ -269,6 +269,32 @@ export async function renderMeshTab(ctx) {
+@@ -269,6 +269,41 @@ export async function renderMeshTab(ctx) {
      );
      bhSel.value = bhVal;
  
@@ -385,6 +450,15 @@ index ccd43b7..9fb5974 100644
 +      h('option', { value: 'psk2' }, 'WPA2'),
 +      h('option', { value: 'none' }, '开放 (无密码)'));
 +    encSel.value = data.encryption || 'sae-mixed';
++    const ssid5In = h('input', { class: 'input', type: 'text', maxlength: '32', value: data.ssid_5g || '', placeholder: '留空同 2.4G 名称加 -5G', disabled: isReplay });
++    const key5In = h('input', { class: 'input', type: 'text', maxlength: '63', value: data.key_5g || '', placeholder: '留空同 2.4G 密码', disabled: isReplay });
++    const enc5Sel = h('select', { class: 'select', disabled: isReplay },
++      h('option', { value: '' }, '同 2.4G'),
++      h('option', { value: 'sae-mixed' }, 'WPA2/WPA3 混合 (推荐)'),
++      h('option', { value: 'sae' }, 'WPA3'),
++      h('option', { value: 'psk2' }, 'WPA2'),
++      h('option', { value: 'none' }, '开放 (无密码)'));
++    enc5Sel.value = data.encryption_5g || '';
 +    const smartChk = h('input', { type: 'checkbox', checked: data.smart_connect !== false, disabled: isReplay });
 +    const hiddenChk = h('input', { type: 'checkbox', checked: Boolean(data.hidden), disabled: isReplay });
 +    const guestChk = h('input', { type: 'checkbox', checked: Boolean(data.guest_enabled), disabled: isReplay });
@@ -406,13 +480,16 @@ index ccd43b7..9fb5974 100644
      const saveBtn = h('button', { type: 'submit', class: 'btn btn-primary', disabled: isReplay }, '保存 Mesh 设置');
      const form = h(
        'form',
-@@ -284,6 +310,21 @@ export async function renderMeshTab(ctx) {
+@@ -284,6 +319,24 @@ export async function renderMeshTab(ctx) {
                enabled: enChk.checked,
                role: roleSel.value,
                backhaul: bhSel.value,
 +              ssid: ssidIn.value.trim(),
 +              key: keyIn.value,
 +              encryption: encSel.value,
++              ssid_5g: ssid5In.value.trim(),
++              key_5g: key5In.value,
++              encryption_5g: enc5Sel.value,
 +              smart_connect: smartChk.checked,
 +              hidden: hiddenChk.checked,
 +              guest_enabled: guestChk.checked,
@@ -428,7 +505,7 @@ index ccd43b7..9fb5974 100644
              });
              ctx.store.toast('Mesh 组网设置已保存生效', 'ok');
              await loadAndRender();
-@@ -311,6 +352,29 @@ export async function renderMeshTab(ctx) {
+@@ -311,6 +364,39 @@ export async function renderMeshTab(ctx) {
          h('div', { class: 'field' }, h('label', null, '节点角色'), roleSel),
          h('div', { class: 'field' }, h('label', null, '回程方式'), bhSel)
        ),
@@ -436,7 +513,7 @@ index ccd43b7..9fb5974 100644
 +      h(
 +        'div',
 +        { class: 'grid-2', style: { gap: '14px 16px' } },
-+        h('div', { class: 'field' }, h('label', null, '信号名称 SSID'), ssidIn),
++        h('div', { class: 'field' }, h('label', null, '2.4G 信号名称 SSID'), ssidIn),
 +        h('div', { class: 'field' }, h('label', null, 'Wi-Fi 密码'), keyIn),
 +        h('div', { class: 'field' }, h('label', null, '加密方式'), encSel),
 +        h('div', { class: 'field' }, h('label', null, '访客信号名称'), guestSsidIn),
@@ -448,6 +525,16 @@ index ccd43b7..9fb5974 100644
 +        h('div', { class: 'field' }, h('label', null, '5G 频宽'), ht5Sel),
 +        h('div', { class: 'field' }, h('label', null, '5G 发射功率 dBm'), tx5In)
 +      ),
++      (() => {
++        const sep = h('div', { class: 'grid-2', style: { gap: '14px 16px' } },
++          h('div', { class: 'field' }, h('label', null, '5G 信号名称 SSID'), ssid5In),
++          h('div', { class: 'field' }, h('label', null, '5G Wi-Fi 密码'), key5In),
++          h('div', { class: 'field' }, h('label', null, '5G 加密方式'), enc5Sel));
++        const syncSep = () => { sep.style.display = smartChk.checked ? 'none' : ''; };
++        smartChk.addEventListener('change', syncSep);
++        syncSep();
++        return sep;
++      })(),
 +      h(
 +        'div',
 +        { class: 'row', style: { flexWrap: 'wrap', gap: '18px' } },
@@ -459,7 +546,7 @@ index ccd43b7..9fb5974 100644
          'div',
          { class: 'spread', style: { flexWrap: 'wrap', gap: '8px' } },
 diff --git a/package/zte/zte-meshd/files/zte-meshd.uc b/package/zte/zte-meshd/files/zte-meshd.uc
-index 3d46441..fe8050e 100755
+index 3d46441..d5e059e 100755
 --- a/package/zte/zte-meshd/files/zte-meshd.uc
 +++ b/package/zte/zte-meshd/files/zte-meshd.uc
 @@ -1935,6 +1935,12 @@ function load_config() {
@@ -513,11 +600,77 @@ index 3d46441..fe8050e 100755
  		const sig = sprintf('%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%J',
  			ov.band_2g_channel || '', ov.band_2g_htmode || '', ov.band_2g_txpower || '', ov.band_2g_power_level || '',
  			ov.band_5g_channel || '', ov.band_5g_htmode || '', ov.band_5g_txpower || '', ov.band_5g_power_level || '',
+@@ -7968,6 +7978,28 @@ function periodic_tick() {
+ 			});
+ 		}
+ 	}
++	/* Export node clients for the controller UI: AP terminals are wireless. */
++	if (state.cfg.enabled && (state.role == 'controller' || state.role == 'master') &&
++	    (now - (state.last_client_export || 0)) >= 10) {
++		state.last_client_export = now;
++		try {
++			const snap = assemble_topology_snapshot();
++			let out = '';
++			for (let n in (snap.nodes || [])) {
++				const node_name = replace('' + (n.alias || n.hostname || n.model || 'Mesh节点'), /[\t\r\n]/g, ' ');
++				for (let c in (n.clients || [])) {
++					const m = lc('' + (c.mac || ''));
++					if (!is_valid_mac_colon(m))
++						continue;
++					out += sprintf('%s\t%s\t%s\t%d\t%s\n', m,
++						(c.conn_type == 'wired') ? 'wired' : 'wifi',
++						replace('' + (c.band || ''), /[\t\r\n]/g, ' '),
++						+(c.signal ?? c.rssi ?? 0), node_name);
++				}
++			}
++			writefile('/tmp/zte-mesh-clients.tsv', out);
++		} catch (e) {}
++	}
+ 	uloop.timer(2500, periodic_tick);
+ }
+ 
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
-index 870c3f4..0af023e 100644
+index 870c3f4..ef025e8 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
-@@ -7530,6 +7530,60 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
+@@ -1527,6 +1527,36 @@ fn collect_clients(
+         }
+     }
+ 
++    // 7. Join Mesh node clients exported by zte-meshd: terminals behind a wired
++    //    AP node are wireless, not wired, even though they arrive via br-lan.
++    if let Ok(raw) = fs::read_to_string(resolve_in_sysroot(sysroot, "/tmp/zte-mesh-clients.tsv")) {
++        for line in raw.lines() {
++            let cols: Vec<&str> = line.split('\t').collect();
++            if cols.len() < 5 {
++                continue;
++            }
++            let Some(mac_bytes) = parse_mac_str(cols[0]) else { continue };
++            let mac = format_mac_str(&mac_bytes);
++            if let Some(e) = by_mac.get_mut(&mac) {
++                if cols[1] == "wifi" {
++                    e.access_type = "wifi".to_string();
++                    e.online = true;
++                    if !cols[4].is_empty() {
++                        e.interface = cols[4].to_string();
++                    }
++                    if !cols[2].is_empty() {
++                        e.wifi_standard = format!("Mesh {}", cols[2]);
++                    }
++                    if let Ok(sig) = cols[3].parse::<i32>() {
++                        if sig != 0 {
++                            e.signal_dbm = Some(sig);
++                        }
++                    }
++                }
++            }
++        }
++    }
++
+     (by_mac.into_values().collect(), any_source)
+ }
+ 
+@@ -7530,6 +7560,76 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
              let _ = run_uci_set_kv("zte_mesh.global.backhaul", &bh);
          }
      }
@@ -538,6 +691,22 @@ index 870c3f4..0af023e 100644
 +    if let Some(enc) = extract_json_string(body, "encryption") {
 +        if matches!(enc.as_str(), "none" | "psk2" | "sae" | "sae-mixed") {
 +            let _ = run_uci_set_kv("zte_mesh.global.encryption", &enc);
++        }
++    }
++    if let Some(ssid5) = extract_json_string(body, "ssid_5g") {
++        let ssid5 = ssid5.trim().to_string();
++        if ssid5.len() <= 32 && is_valid_uci_value(&ssid5) {
++            let _ = run_uci_set_kv("zte_mesh.global.ssid_5g", &ssid5);
++        }
++    }
++    if let Some(key5) = extract_json_string(body, "key_5g") {
++        if key5.is_empty() || ((8..=63).contains(&key5.len()) && is_valid_uci_value(&key5)) {
++            let _ = run_uci_set_kv("zte_mesh.global.key_5g", &key5);
++        }
++    }
++    if let Some(enc5) = extract_json_string(body, "encryption_5g") {
++        if matches!(enc5.as_str(), "none" | "psk2" | "sae" | "sae-mixed") {
++            let _ = run_uci_set_kv("zte_mesh.global.encryption_5g", &enc5);
 +        }
 +    }
 +    for (field, opt) in [
@@ -578,11 +747,14 @@ index 870c3f4..0af023e 100644
      run_uci(&["commit", "zte_mesh"])?;
      if Path::new("/etc/init.d/zte-meshd").exists() {
          spawn_detached("/etc/init.d/zte-meshd", &["reload"]);
-@@ -7830,6 +7884,20 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
+@@ -7830,6 +7930,23 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
      w.kv_bool("enabled", enabled);
      w.kv_str("role", &role);
      w.kv_str("backhaul", backhaul);
 +    w.kv_str("ssid", sec.and_then(|s| s.opt("ssid")).unwrap_or("ZWRT"));
++    w.kv_str("ssid_5g", sec.and_then(|s| s.opt("ssid_5g")).unwrap_or(""));
++    w.kv_str("key_5g", sec.and_then(|s| s.opt("key_5g")).unwrap_or(""));
++    w.kv_str("encryption_5g", sec.and_then(|s| s.opt("encryption_5g")).unwrap_or(""));
 +    w.kv_str("key", sec.and_then(|s| s.opt("key")).unwrap_or(""));
 +    w.kv_str("encryption", sec.and_then(|s| s.opt("encryption")).unwrap_or("sae-mixed"));
 +    w.kv_bool("smart_connect", sec.map(|s| s.opt_bool("smart_connect", true)).unwrap_or(true));
@@ -599,6 +771,19 @@ index 870c3f4..0af023e 100644
      if let Some(ref lm) = live_mesh {
          if let Some(pm) = extract_json_string(lm, "pair_mode") {
              w.kv_str("pair_mode", &pm);
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
+index 656df96..0bbbeb5 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
+@@ -1079,6 +1079,8 @@ pub fn handle_security_nat_post(
+                 };
+                 uci_set(&format!("{sec_ref}.name"), &name)?;
+                 uci_set(&format!("{sec_ref}.target"), "DNAT")?;
++                uci_set(&format!("{sec_ref}.family"), "ipv4")?;
++                uci_set(&format!("{sec_ref}.reflection"), "1")?;
+                 uci_set(&format!("{sec_ref}.src"), &src)?;
+                 uci_set(&format!("{sec_ref}.dest"), &dest)?;
+                 uci_set(&format!("{sec_ref}.proto"), &proto)?;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
 index a6cedd7..23a8760 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
@@ -612,6 +797,117 @@ index a6cedd7..23a8760 100644
      } else if lc.contains("f7715tv3") {
          "F7715TV3".to_string()
      } else {
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
+index e42d28a..2d45ea9 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
+@@ -95,6 +95,12 @@ struct AuditCurrent {
+     wifi_mlo_active: Option<bool>,
+     wifi_mlo_supported: Option<bool>,
+     wifi_mlo_reason: String,
++    mesh_mode: bool,
++    mesh_enabled: bool,
++    mesh_ssid: String,
++    mesh_5g_htmode: String,
++    mesh_2g_htmode: String,
++    mesh_roam: bool,
+ 
+     // DNS
+     dns_servers: Vec<String>,
+@@ -545,6 +551,27 @@ fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
+     cur.has_network_uci = !net_uci.is_empty();
+     cur.has_firewall_uci = !fw_uci.is_empty();
+     cur.has_wireless_uci = !wifi_uci.is_empty();
++    {
++        let mesh_uci = parse_uci_file(&resolve_in_sysroot(sysroot, "/etc/config/zte_mesh"));
++        if let Some(g) = mesh_uci.iter().find(|s| s.name == "global") {
++            cur.mesh_enabled = g.opt_bool("enabled", false);
++            cur.mesh_ssid = g.opt("ssid").unwrap_or("").to_string();
++            cur.mesh_5g_htmode = g.opt("band_5g_htmode").unwrap_or("").to_string();
++            cur.mesh_2g_htmode = g.opt("band_2g_htmode").unwrap_or("").to_string();
++            cur.mesh_roam = g.opt_bool("ieee80211r", true)
++                && g.opt_bool("ieee80211k", true)
++                && g.opt_bool("ieee80211v", true)
++                && g.opt_bool("band_steer", true);
++        }
++        // Wired-mesh controller with no local radio: audit the AP nodes, not Wi-Fi 7.
++        cur.mesh_mode = !cur.has_wireless_uci && !mesh_uci.is_empty();
++        if cur.mesh_mode && cur.wifi_ssid.is_empty() {
++            cur.wifi_ssid = cur.mesh_ssid.clone();
++        }
++        if cur.mesh_mode && cur.wifi_5g_htmode.is_empty() {
++            cur.wifi_5g_htmode = cur.mesh_5g_htmode.clone();
++        }
++    }
+     cur.has_sqm_uci = !sqm_uci.is_empty();
+     cur.has_dhcp_uci = !dhcp_uci.is_empty();
+ 
+@@ -1429,6 +1456,57 @@ fn evaluate_audit(cur: &AuditCurrent) -> AuditReport {
+         });
+     }
+ 
++    if cur.mesh_mode {
++        for c in checks.iter_mut() {
++            if c.id == "wifi_5g_bw" {
++                let ht = cur.mesh_5g_htmode.to_ascii_uppercase();
++                let (status, pts) = if !cur.mesh_enabled {
++                    ("critical", 0)
++                } else if ht.contains("160") || ht.contains("80") {
++                    ("optimal", 15)
++                } else if ht.contains("40") {
++                    ("warn", 9)
++                } else {
++                    ("warn", 7)
++                };
++                c.category = "Mesh AP 优化";
++                c.title = "Mesh AP 5G 频宽";
++                c.status = status;
++                c.points = pts;
++                c.current = if cur.mesh_enabled {
++                    format!("主控下发 5G 频宽 {}，2.4G 频宽 {}", if cur.mesh_5g_htmode.is_empty() { "自动" } else { &cur.mesh_5g_htmode }, if cur.mesh_2g_htmode.is_empty() { "自动" } else { &cur.mesh_2g_htmode })
++                } else {
++                    "Mesh 组网未启用，子节点 AP 未受主控统一管理".to_string()
++                };
++                c.recommended = "在 Mesh 组网页把 5G 频宽设为 80/160MHz、2.4G 设为 20MHz 并下发全部子节点".to_string();
++                c.impact = "AP 频宽过窄时无线协商速率减半，千兆宽带难以无线跑满；2.4G 40MHz 易受邻居干扰".to_string();
++                c.auto_fixable = false;
++            } else if c.id == "wifi_mlo_woe" {
++                let (status, pts) = if cur.mesh_enabled && cur.mesh_roam {
++                    ("optimal", 10)
++                } else if cur.mesh_enabled {
++                    ("warn", 5)
++                } else {
++                    ("critical", 0)
++                };
++                c.category = "Mesh AP 优化";
++                c.title = "Mesh 无缝漫游与频段引导";
++                c.status = status;
++                c.points = pts;
++                c.current = if cur.mesh_enabled && cur.mesh_roam {
++                    "802.11r/k/v 快速漫游与频段引导已开启并下发子节点".to_string()
++                } else if cur.mesh_enabled {
++                    "漫游/频段引导未全开，终端跨节点切换可能卡顿".to_string()
++                } else {
++                    "Mesh 组网未启用".to_string()
++                };
++                c.recommended = "在无缝漫游页开启 802.11r/k/v 与频段引导，保存后同步全部子节点".to_string();
++                c.impact = "漫游未开启时手机在 AP 间切换会断流，弱信号终端粘在远端节点拖慢全网".to_string();
++                c.auto_fixable = false;
++            }
++        }
++    }
++
+     let score: u64 = checks.iter().map(|c| c.points).sum::<u64>().min(100);
+     let optimal_count = checks.iter().filter(|c| c.status == "optimal").count() as u64;
+     let issue_count = (checks.len() as u64).saturating_sub(optimal_count);
+@@ -1693,6 +1771,7 @@ pub fn handle_setup_audit(sysroot: Option<&Path>, board: &BoardCapabilities) ->
+     }
+     w.kv_u64("packet_steering", report.current.packet_steering);
+     w.kv_u64("steering_flows", report.current.steering_flows);
++    w.kv_bool("mesh_mode", report.current.mesh_mode);
+     w.kv_str("wifi_ssid", &report.current.wifi_ssid);
+     w.kv_str("wifi_5g_htmode", &report.current.wifi_5g_htmode);
+     w.kv_str("wifi_5g_channel", &report.current.wifi_5g_channel);
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs b/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
 index cb61735..2430d47 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
