@@ -60,6 +60,22 @@ chmod 755 target/linux/zte/zx279133/base-files/etc/uci-defaults/95-f7005mv3-defa
 git status --short
 echo '::endgroup::'
 
+echo '::group::Restore build cache (dl + ccache from cache-v1 release)'
+export CCACHE_DIR="$BUILD_REPO_DIR/.ccache"
+mkdir -p "$CCACHE_DIR" dl
+if gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'dl-cache.tar' --dir /tmp/cache-dl 2>/dev/null; then
+  tar -xf /tmp/cache-dl/dl-cache.tar -C dl && echo "dl cache restored: $(du -sh dl | cut -f1)"
+else
+  echo 'no dl cache yet (first cached build will seed it)'
+fi
+if gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'ccache.tar.zst' --dir /tmp/cache-cc 2>/dev/null; then
+  tar --zstd -xf /tmp/cache-cc/ccache.tar.zst -C "$CCACHE_DIR" && echo "ccache restored: $(du -sh "$CCACHE_DIR" | cut -f1)"
+else
+  echo 'no ccache yet (first cached build will seed it)'
+fi
+ccache -M 2G || true
+echo '::endgroup::'
+
 echo '::group::Configure F7005MV3'
 ./scripts/feeds update -a
 ./scripts/feeds install -a
@@ -80,6 +96,7 @@ cp configs/f7005mv3-istoreos-25.12.defconfig .config
   echo 'CONFIG_USE_APK=y'
   echo '# CONFIG_BUILDBOT is not set'
   echo '# CONFIG_PACKAGE_kmod-tun is not set'
+  echo 'CONFIG_CCACHE=y'
 } >> .config
 make defconfig
 grep -Fxq 'CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y' .config
@@ -113,6 +130,14 @@ grep -Eq 'zte,(zxhn-)?f7005mv3' /tmp/fw.meta
 (cd out-f7005mv3 && sha256sum F7005MV3-FerroOS-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 if grep -rqa 'PRIVATE KEY' out-f7005mv3; then echo 'private key leaked'; exit 1; fi
 ls -l out-f7005mv3
+echo '::endgroup::'
+
+echo '::group::Save build cache for next run'
+ccache -s || true
+tar -cf /tmp/dl-cache.tar -C src/dl . && echo "dl cache: $(du -h /tmp/dl-cache.tar | cut -f1)"
+tar --zstd -cf /tmp/ccache.tar.zst -C "$CCACHE_DIR" . && echo "ccache: $(du -h /tmp/ccache.tar.zst | cut -f1)"
+gh release create cache-v1 --repo "$GITHUB_REPOSITORY" --title 'Build cache (dl + ccache)' --notes 'Auto-updated by build.sh; not firmware.' 2>/dev/null || true
+gh release upload cache-v1 /tmp/dl-cache.tar /tmp/ccache.tar.zst --repo "$GITHUB_REPOSITORY" --clobber || echo 'cache upload failed (non-fatal)'
 echo '::endgroup::'
 
 echo '::group::Publish release'
