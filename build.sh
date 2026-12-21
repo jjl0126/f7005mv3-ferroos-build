@@ -11,7 +11,7 @@ on_exit() {
   if [ "$rc" -ne 0 ]; then
     sleep 2
     { echo "exit code: $rc"; df -h; free -h; echo '--- log tail ---'; tail -n 400 "$BUILD_REPO_DIR/build-full.log"; } > "$BUILD_REPO_DIR/failure.log" || true
-    gh release create "failure-${GITHUB_RUN_NUMBER:-0}-${GITHUB_RUN_ATTEMPT:-1}" "$BUILD_REPO_DIR/failure.log" \
+    [ -n "${GH_TOKEN:-}" ] && gh release create "failure-${GITHUB_RUN_NUMBER:-0}-${GITHUB_RUN_ATTEMPT:-1}" "$BUILD_REPO_DIR/failure.log" \
       --repo "$GITHUB_REPOSITORY" \
       --title "F7005MV3 build failure ${GITHUB_RUN_NUMBER:-0}" \
       --notes "Build failed; see failure.log" || true
@@ -44,6 +44,10 @@ curl -fsSL -o /tmp/go.tgz https://go.dev/dl/go1.24.6.linux-amd64.tar.gz
 sudo tar -C /usr/local -xzf /tmp/go.tgz
 export PATH="/usr/local/go/bin:$HOME/.cargo/bin:$PATH"
 go version
+if ! command -v rustup >/dev/null 2>&1; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  export PATH="$HOME/.cargo/bin:$PATH"
+fi
 rustup target add aarch64-unknown-linux-musl
 echo '::endgroup::'
 
@@ -63,12 +67,12 @@ echo '::endgroup::'
 echo '::group::Restore build cache (dl + ccache from cache-v1 release)'
 export CCACHE_DIR="$BUILD_REPO_DIR/.ccache"
 mkdir -p "$CCACHE_DIR" dl
-if gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'dl-cache.tar' --dir /tmp/cache-dl 2>/dev/null; then
+if [ -n "${GH_TOKEN:-}" ] && gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'dl-cache.tar' --dir /tmp/cache-dl 2>/dev/null; then
   tar -xf /tmp/cache-dl/dl-cache.tar -C dl && echo "dl cache restored: $(du -sh dl | cut -f1)"
 else
   echo 'no dl cache yet (first cached build will seed it)'
 fi
-if gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'ccache.tar.zst' --dir /tmp/cache-cc 2>/dev/null; then
+if [ -n "${GH_TOKEN:-}" ] && gh release download cache-v1 --repo "$GITHUB_REPOSITORY" --pattern 'ccache.tar.zst' --dir /tmp/cache-cc 2>/dev/null; then
   tar --zstd -xf /tmp/cache-cc/ccache.tar.zst -C "$CCACHE_DIR" && echo "ccache restored: $(du -sh "$CCACHE_DIR" | cut -f1)"
 else
   echo 'no ccache yet (first cached build will seed it)'
@@ -111,7 +115,7 @@ echo '::endgroup::'
 
 echo '::group::Build firmware'
 df -h .; free -h
-jobs=$(nproc); if [ "$jobs" -gt 3 ]; then jobs=3; fi
+jobs=$(nproc); if [ "$jobs" -gt 8 ]; then jobs=8; fi
 make -j"$jobs" || make -j1 V=s
 echo '::endgroup::'
 
@@ -136,14 +140,21 @@ echo '::group::Save build cache for next run'
 ccache -s || true
 tar -cf /tmp/dl-cache.tar -C src/dl . && echo "dl cache: $(du -h /tmp/dl-cache.tar | cut -f1)"
 tar --zstd -cf /tmp/ccache.tar.zst -C "$CCACHE_DIR" . && echo "ccache: $(du -h /tmp/ccache.tar.zst | cut -f1)"
-gh release create cache-v1 --repo "$GITHUB_REPOSITORY" --title 'Build cache (dl + ccache)' --notes 'Auto-updated by build.sh; not firmware.' 2>/dev/null || true
-gh release upload cache-v1 /tmp/dl-cache.tar /tmp/ccache.tar.zst --repo "$GITHUB_REPOSITORY" --clobber || echo 'cache upload failed (non-fatal)'
+if [ -n "${GH_TOKEN:-}" ]; then
+  gh release create cache-v1 --repo "$GITHUB_REPOSITORY" --title 'Build cache (dl + ccache)' --notes 'Auto-updated by build.sh; not firmware.' 2>/dev/null || true
+  gh release upload cache-v1 /tmp/dl-cache.tar /tmp/ccache.tar.zst --repo "$GITHUB_REPOSITORY" --clobber || echo 'cache upload failed (non-fatal)'
+fi
 echo '::endgroup::'
 
 echo '::group::Publish release'
-tag="build-${GITHUB_RUN_NUMBER:-0}-${GITHUB_RUN_ATTEMPT:-1}"
-gh release create "$tag" out-f7005mv3/* \
-  --repo "$GITHUB_REPOSITORY" \
-  --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
-  --notes "ZTE F7005MV3 only. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+if [ -n "${GH_TOKEN:-}" ]; then
+  tag="build-${GITHUB_RUN_NUMBER:-0}-${GITHUB_RUN_ATTEMPT:-1}"
+  gh release create "$tag" out-f7005mv3/* \
+    --repo "$GITHUB_REPOSITORY" \
+    --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
+    --notes "ZTE F7005MV3 only. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+else
+  echo "Local build done. Firmware in: $BUILD_REPO_DIR/out-f7005mv3"
+  ls -l out-f7005mv3
+fi
 echo '::endgroup::'
