@@ -321,6 +321,26 @@ index fbd19b0..0b23ea5 100644
    ));
  
    return h('div', { class: 'stack' }, kpis, h('div', { class: 'grid-2 res-mid' }, cpuCard, memCard), engCard);
+diff --git a/package/zte/ferro-web/src/views/security/index.js b/package/zte/ferro-web/src/views/security/index.js
+index 144ccae..c9eb97f 100644
+--- a/package/zte/ferro-web/src/views/security/index.js
++++ b/package/zte/ferro-web/src/views/security/index.js
+@@ -531,6 +531,15 @@ async function renderNatTab(ctx, reload) {
+       renderStatTile('协议分布', `${cnt('tcp')} / ${cnt('udp')} / ${cnt('tcp udp')}`, 'TCP / UDP / 双协议', 'neutral'),
+       renderStatTile('可点选内网设备', String(onlineIp), '联动终端列表自动填 IP', onlineIp ? 'ok' : 'neutral')
+     ),
++    natData.wan_kind && natData.wan_kind !== 'public'
++      ? renderAlert('warn', natData.wan_kind === 'cgnat'
++          ? `WAN 地址 ${natData.wan_ip || ''} 是运营商大内网（CGNAT），端口映射无法从外网连入，需向运营商申请公网 IP 或改用 IPv6/内网穿透`
++          : natData.wan_kind === 'private'
++            ? `WAN 地址 ${natData.wan_ip || ''} 是内网地址（双层 NAT），需在上级路由/光猫上也做端口映射或改桥接`
++            : '未读取到 WAN 地址，请确认拨号已成功')
++      : natData.wan_ip
++        ? renderAlert('ok', `WAN 公网地址 ${natData.wan_ip}，端口映射可从外网访问（请用手机流量等外网测试）`)
++        : null,
+     dmzCard,
+     renderCard(
+       mkHead(`端口转发规则 (${rows.length})`, mkBtn('刷新', 'btn-sm', reload), mkBtn('+ 新建端口转发', 'btn-sm btn-primary', () => openNatModal(ctx, null, clients, reload), { disabled: replay })),
 diff --git a/package/zte/ferro-web/src/views/system/setup.js b/package/zte/ferro-web/src/views/system/setup.js
 index fc0d52a..09a2968 100644
 --- a/package/zte/ferro-web/src/views/system/setup.js
@@ -772,10 +792,53 @@ index 870c3f4..ef025e8 100644
          if let Some(pm) = extract_json_string(lm, "pair_mode") {
              w.kv_str("pair_mode", &pm);
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
-index 656df96..0bbbeb5 100644
+index 656df96..d7364e2 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
-@@ -1079,6 +1079,8 @@ pub fn handle_security_nat_post(
+@@ -280,7 +280,7 @@ fn uci_commit_and_reload(pkg: &str, reload_cmds: &[(&str, &[&str])]) -> Result<(
+                 .stdin(Stdio::null())
+                 .stdout(Stdio::null())
+                 .stderr(Stdio::null())
+-                .spawn();
++                .status();
+         }
+     }
+     Ok(())
+@@ -873,6 +873,33 @@ pub fn handle_security_nat_get(
+     w.kv_str("dest_ip", &dmz_dest_ip);
+     w.kv_str("src_zone", &dmz_src_zone);
+     w.end_obj();
++    // WAN reachability diagnosis: port forwarding only works with a public WAN IP.
++    let mut wan_ip = String::new();
++    if let Ok((0, out, _)) = crate::live_hw::run_cmd_capture_timeout(
++        "ubus",
++        &["call", "network.interface.wan", "status"],
++        3000,
++    ) {
++        if let Some(pos) = out.find("\"address\"") {
++            let rest = &out[pos + 9..];
++            let ip: String = rest
++                .chars()
++                .skip_while(|c| !c.is_ascii_digit())
++                .take_while(|c| c.is_ascii_digit() || *c == '.')
++                .collect();
++            if ip.parse::<std::net::Ipv4Addr>().is_ok() {
++                wan_ip = ip;
++            }
++        }
++    }
++    let wan_kind = match wan_ip.parse::<std::net::Ipv4Addr>() {
++        Ok(ip) if ip.is_private() => "private",
++        Ok(ip) if ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1]) => "cgnat",
++        Ok(_) => "public",
++        Err(_) => "unknown",
++    };
++    w.kv_str("wan_ip", &wan_ip);
++    w.kv_str("wan_kind", wan_kind);
+     w.key_arr("redirects");
+     for r in &redirects {
+         w.begin_obj();
+@@ -1079,6 +1106,8 @@ pub fn handle_security_nat_post(
                  };
                  uci_set(&format!("{sec_ref}.name"), &name)?;
                  uci_set(&format!("{sec_ref}.target"), "DNAT")?;
