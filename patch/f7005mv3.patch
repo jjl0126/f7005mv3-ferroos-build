@@ -369,6 +369,136 @@ index 0eed6af..36e7d78 100644
 +  if (subRoute === 'roaming' || subRoute === 'roam') return renderRoamingTab(ctx);
 +  return renderMeshTab(ctx);
  }
+diff --git a/package/zte/ferro-web/src/views/wireless/mesh.js b/package/zte/ferro-web/src/views/wireless/mesh.js
+index ccd43b7..c3a9828 100644
+--- a/package/zte/ferro-web/src/views/wireless/mesh.js
++++ b/package/zte/ferro-web/src/views/wireless/mesh.js
+@@ -269,6 +269,20 @@ export async function renderMeshTab(ctx) {
+     );
+     bhSel.value = bhVal;
+ 
++    const ssidIn = h('input', { class: 'input', type: 'text', maxlength: '32', value: data.ssid || '', placeholder: 'AP 信号名称 (SSID)', disabled: isReplay });
++    const keyIn = h('input', { class: 'input', type: 'text', maxlength: '63', value: data.key || '', placeholder: 'Wi-Fi 密码 (8-63 位)', disabled: isReplay });
++    const encSel = h('select', { class: 'select', disabled: isReplay },
++      h('option', { value: 'sae-mixed' }, 'WPA2/WPA3 混合 (推荐)'),
++      h('option', { value: 'sae' }, 'WPA3'),
++      h('option', { value: 'psk2' }, 'WPA2'),
++      h('option', { value: 'none' }, '开放 (无密码)'));
++    encSel.value = data.encryption || 'sae-mixed';
++    const smartChk = h('input', { type: 'checkbox', checked: data.smart_connect !== false, disabled: isReplay });
++    const hiddenChk = h('input', { type: 'checkbox', checked: Boolean(data.hidden), disabled: isReplay });
++    const guestChk = h('input', { type: 'checkbox', checked: Boolean(data.guest_enabled), disabled: isReplay });
++    const guestSsidIn = h('input', { class: 'input', type: 'text', maxlength: '32', value: data.guest_ssid || '', placeholder: '访客 SSID', disabled: isReplay });
++    const guestKeyIn = h('input', { class: 'input', type: 'text', maxlength: '63', value: data.guest_key || '', placeholder: '访客密码 (8-63 位)', disabled: isReplay });
++
+     const saveBtn = h('button', { type: 'submit', class: 'btn btn-primary', disabled: isReplay }, '保存 Mesh 设置');
+     const form = h(
+       'form',
+@@ -284,6 +298,15 @@ export async function renderMeshTab(ctx) {
+               enabled: enChk.checked,
+               role: roleSel.value,
+               backhaul: bhSel.value,
++              ssid: ssidIn.value.trim(),
++              key: keyIn.value,
++              encryption: encSel.value,
++              smart_connect: smartChk.checked,
++              hidden: hiddenChk.checked,
++              guest_enabled: guestChk.checked,
++              guest_ssid: guestSsidIn.value.trim(),
++              guest_key: guestKeyIn.value,
++              sync_all: true,
+             });
+             ctx.store.toast('Mesh 组网设置已保存生效', 'ok');
+             await loadAndRender();
+@@ -311,6 +334,23 @@ export async function renderMeshTab(ctx) {
+         h('div', { class: 'field' }, h('label', null, '节点角色'), roleSel),
+         h('div', { class: 'field' }, h('label', null, '回程方式'), bhSel)
+       ),
++      h('div', { style: { fontWeight: 650, marginTop: '6px' } }, 'AP 信号设置（下发到全部 Mesh 节点）'),
++      h(
++        'div',
++        { class: 'grid-2', style: { gap: '14px 16px' } },
++        h('div', { class: 'field' }, h('label', null, '信号名称 SSID'), ssidIn),
++        h('div', { class: 'field' }, h('label', null, 'Wi-Fi 密码'), keyIn),
++        h('div', { class: 'field' }, h('label', null, '加密方式'), encSel),
++        h('div', { class: 'field' }, h('label', null, '访客信号名称'), guestSsidIn),
++        h('div', { class: 'field' }, h('label', null, '访客密码'), guestKeyIn)
++      ),
++      h(
++        'div',
++        { class: 'row', style: { flexWrap: 'wrap', gap: '18px' } },
++        h('label', { class: 'row', style: { gap: '6px' } }, smartChk, '双频合一'),
++        h('label', { class: 'row', style: { gap: '6px' } }, hiddenChk, '隐藏信号'),
++        h('label', { class: 'row', style: { gap: '6px' } }, guestChk, '启用访客信号')
++      ),
+       h(
+         'div',
+         { class: 'spread', style: { flexWrap: 'wrap', gap: '8px' } },
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
+index 870c3f4..ed6b765 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
+@@ -7530,6 +7530,45 @@ fn apply_live_wireless_mesh(body: &str, action: &str) -> Result<bool, String> {
+             let _ = run_uci_set_kv("zte_mesh.global.backhaul", &bh);
+         }
+     }
++    // AP signal settings managed by the wired-mesh controller and synced to nodes
++    if let Some(ssid) = extract_json_string(body, "ssid") {
++        let ssid = ssid.trim().to_string();
++        if ssid.is_empty() || ssid.len() > 32 || !is_valid_uci_value(&ssid) {
++            return Err("SSID 须为 1-32 字节".to_string());
++        }
++        let _ = run_uci_set_kv("zte_mesh.global.ssid", &ssid);
++    }
++    if let Some(key) = extract_json_string(body, "key").or_else(|| extract_json_string(body, "password")) {
++        if !key.is_empty() && (key.len() < 8 || key.len() > 63 || !is_valid_uci_value(&key)) {
++            return Err("Wi-Fi 密码须为 8-63 位".to_string());
++        }
++        let _ = run_uci_set_kv("zte_mesh.global.key", &key);
++    }
++    if let Some(enc) = extract_json_string(body, "encryption") {
++        if matches!(enc.as_str(), "none" | "psk2" | "sae" | "sae-mixed") {
++            let _ = run_uci_set_kv("zte_mesh.global.encryption", &enc);
++        }
++    }
++    for (field, opt) in [
++        ("smart_connect", "smart_connect"),
++        ("hidden", "hidden"),
++        ("guest_enabled", "guest_enabled"),
++    ] {
++        if let Some(v) = extract_json_bool(body, field) {
++            let _ = run_uci_set_kv(&format!("zte_mesh.global.{opt}"), if v { "1" } else { "0" });
++        }
++    }
++    if let Some(gs) = extract_json_string(body, "guest_ssid") {
++        let gs = gs.trim().to_string();
++        if !gs.is_empty() && gs.len() <= 32 && is_valid_uci_value(&gs) {
++            let _ = run_uci_set_kv("zte_mesh.global.guest_ssid", &gs);
++        }
++    }
++    if let Some(gk) = extract_json_string(body, "guest_key") {
++        if gk.is_empty() || ((8..=63).contains(&gk.len()) && is_valid_uci_value(&gk)) {
++            let _ = run_uci_set_kv("zte_mesh.global.guest_key", &gk);
++        }
++    }
+     run_uci(&["commit", "zte_mesh"])?;
+     if Path::new("/etc/init.d/zte-meshd").exists() {
+         spawn_detached("/etc/init.d/zte-meshd", &["reload"]);
+@@ -7830,6 +7869,14 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
+     w.kv_bool("enabled", enabled);
+     w.kv_str("role", &role);
+     w.kv_str("backhaul", backhaul);
++    w.kv_str("ssid", sec.and_then(|s| s.opt("ssid")).unwrap_or("ZWRT"));
++    w.kv_str("key", sec.and_then(|s| s.opt("key")).unwrap_or(""));
++    w.kv_str("encryption", sec.and_then(|s| s.opt("encryption")).unwrap_or("sae-mixed"));
++    w.kv_bool("smart_connect", sec.map(|s| s.opt_bool("smart_connect", true)).unwrap_or(true));
++    w.kv_bool("hidden", sec.map(|s| s.opt_bool("hidden", false)).unwrap_or(false));
++    w.kv_bool("guest_enabled", sec.map(|s| s.opt_bool("guest_enabled", false)).unwrap_or(false));
++    w.kv_str("guest_ssid", sec.and_then(|s| s.opt("guest_ssid")).unwrap_or("ZWRT-Guest"));
++    w.kv_str("guest_key", sec.and_then(|s| s.opt("guest_key")).unwrap_or(""));
+     if let Some(ref lm) = live_mesh {
+         if let Some(pm) = extract_json_string(lm, "pair_mode") {
+             w.kv_str("pair_mode", &pm);
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
 index a6cedd7..23a8760 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
