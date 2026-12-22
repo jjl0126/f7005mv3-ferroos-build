@@ -1408,3 +1408,15 @@ index f5b9915..94219d3 100644
          _ => (None, "Unsupported device board".to_string()),
      }
  }
+diff --git a/target/linux/zte/image/pon-onus.mk b/target/linux/zte/image/pon-onus.mk
+--- a/target/linux/zte/image/pon-onus.mk
++++ b/target/linux/zte/image/pon-onus.mk
+@@ -115,6 +115,8 @@ define Device/zte_f7005mv3
+   DEVICE_MODEL := ZXHN F7005MV3
+   DEVICE_DTS := zx279133-zte-f7005mv3
+   KERNEL_SIZE := 16384k
++  # F7005MV3 has no local Wi-Fi or downstream FTTR hardware.
++  DEVICE_PACKAGES := $(filter-out zte-fttrd zte-wifi7-runtime,$(ZTE_ONU_COMMON_PACKAGES))
+   SUPPORTED_DEVICES += zte,f7005mv3 zte,zxhn-f7005mv3
+ endef
+ TARGET_DEVICES += zte_f7005mv3

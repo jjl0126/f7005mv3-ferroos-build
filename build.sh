@@ -97,7 +97,6 @@ echo '::group::Configure F7005MV3'
 ./scripts/feeds install -a
 python3 -B scripts/zwrt/prepare-ksmbd.py --root "$PWD"
 tools/g100s-17n3/prepare-cpufreq.sh
-tools/g100s-17n3/prepare-luci-wireless.sh
 tools/g100s-17n3/prepare-luci-theme.sh
 tools/g100s-17n3/prepare-ttyd.sh
 if [ ! -f private-key.pem ]; then
@@ -143,6 +142,11 @@ mkdir -p out-f7005mv3
 cp "$bin"/*f7005mv3*squashfs-sysupgrade.bin out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
 cp "$bin"/*f7005mv3*initramfs*.itb out-f7005mv3/F7005MV3-FerroOS-initramfs.itb
 cp "$bin"/*f7005mv3*.manifest out-f7005mv3/F7005MV3-FerroOS.manifest
+if grep -Eq '^(hostapd(-utils)?|kmod-mt7990-firmware|kmod-mt7996-firmware|kmod-mt7996e|kmod-zte-zx279201|luci-app-zte-fttr|usteer|wpa-supplicant|wpad(-basic-(mbedtls|openssl)|-(mbedtls|openssl))?|zmesh-agent|zte-fttrd|zte-miniolt|zte-roam-runtime|zte-wifi7-runtime|zwrt-olt)[[:space:]]' \
+  out-f7005mv3/F7005MV3-FerroOS.manifest; then
+  echo 'Wi-Fi or FTTR package leaked into the F7005MV3 image manifest' >&2
+  exit 1
+fi
 src/staging_dir/host/bin/fwtool -i /tmp/fw.meta \
    out-f7005mv3/F7005MV3-FerroOS-sysupgrade.bin
 cat /tmp/fw.meta

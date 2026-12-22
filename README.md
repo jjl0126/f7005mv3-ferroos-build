@@ -8,7 +8,9 @@ The workflow clones `Heroicus/ZWRT-G100S-17N3` at a pinned commit, applies
 wired-Mesh controller via zmeshd with AP signal settings for child nodes),
 installs `files/f7005mv3-istoreos-25.12.defconfig` and
 `files/95-f7005mv3-defaults`, then builds a sysupgrade image and an
-initramfs rescue image and publishes them as a release.
+initramfs rescue image and publishes them as a release. The board profile
+filters the shared Wi-Fi and FTTR runtimes, and the build fails if the final
+package manifest contains a local radio driver or FTTR controller package.
 
 Untested on hardware. Flashing does not repair a U-Boot `bootcmd` that was
 overwritten with the bootweb `serve` value; fix that over TTL first.
