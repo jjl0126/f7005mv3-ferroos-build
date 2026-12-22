@@ -113,7 +113,7 @@ index 9eedbb3..6219f5f 100644
  
  struct zmesh_roam_req_ir {
 diff --git a/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c b/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
-index 5dfe372..6de34f1 100644
+index 5dfe372..8538edb 100644
 --- a/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
 +++ b/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
 @@ -472,6 +472,32 @@ static bool load_json_config(struct zmeshd_state *st, const char *conf_path)
@@ -149,7 +149,58 @@ index 5dfe372..6de34f1 100644
  	{
  		const char *tp = strstr(buf, "\"trusted_ports\"");
  		if (tp) {
-@@ -4958,6 +4984,8 @@ static struct zmeshd_state *zmeshd_state_alloc(void)
+@@ -3478,6 +3504,13 @@ static void handle_rx_wsc_m1(struct zmeshd_state *st, const uint8_t src_mac[6],
+ 	st->rx_wnode.role = ZMESH_ROLE_AGENT;
+ 	st->rx_wnode.backhaul = ZMESH_LINK_WIRED;
+ 	st->rx_wnode.light_state = -1;
++	/* Admitted WSC M1 (pairing window / enrolled / trusted port): the agent is
++	 * being onboarded over 1905.1, so mark it managed. Without this, EasyMesh
++	 * nodes stayed "discovered" forever and their wireless clients were
++	 * misreported as wired. */
++	st->rx_wnode.encrypted_ready = true;
++	(void)snprintf(st->rx_wnode.tx_status, sizeof(st->rx_wnode.tx_status),
++		       "wsc_onboarding");
+ 	if (st->wsc_sess.peer_vendor[0])
+ 		(void)snprintf(st->rx_wnode.vendor, sizeof(st->rx_wnode.vendor), "%s",
+ 			       st->wsc_sess.peer_vendor);
+@@ -4238,12 +4271,35 @@ static void rpc_handle_nodes_adopt(struct zmeshd_state *st, const char *req,
+ 		act_ir.kind = ZMESH_ACT_ADOPT;
+ 		(void)zmeshd_ir_exec_action(&st->ir, &hapi, nd, &act_ir);
+ 
++		/* 1905.1-family agents (WFA EasyMesh / ZTE OEM / TPDS / ZML2) have no
++		 * agentless-L3 adopt action: onboarding happens when the agent sends
++		 * AP-Autoconfiguration WSC M1 and wsc_m1_admit() lets it through.
++		 * Clicking "adopt" must therefore enroll the AL-MAC, open the pairing
++		 * window and broadcast an autoconfig-renew so the agent re-runs
++		 * autoconfiguration now, instead of silently doing nothing. */
++		if (strcmp(chosen_proto, "easymesh") == 0 ||
++		    strcmp(chosen_proto, "zte_oem") == 0 ||
++		    strcmp(chosen_proto, "tplink_tpds") == 0 ||
++		    strcmp(chosen_proto, "zml2") == 0) {
++			enrolled_add(st, adopt_mac);
++			st->pair_until_ms = zmesh_mono_ms() + 180000ULL;
++			(void)broadcast_autocfg_renew(st);
++			send_periodic_discovery(st);
++			send_topo_query_to(st, adopt_mac);
++			fprintf(stdout,
++				"zmeshd: adopt %s via %s: enrolled, pairing window 180s, autoconfig renew sent\n",
++				nd->mgmt_ip, chosen_proto);
++			fflush(stdout);
++		}
++
+ 		zmesh_format_mac(nd->al_mac, fmt_mac);
+ 		zmesh_json_escape(ehost, sizeof(ehost), host_s);
+ 		zmesh_json_escape(eproto, sizeof(eproto), nd->proto_id);
+ 		(void)snprintf(resp, resp_sz,
+ 			       "{\"jsonrpc\":\"2.0\",\"result\":{\"ok\":true,\"status\":\"adopting\","
+-			       "\"al_mac\":\"%s\",\"host\":\"%s\",\"proto_id\":\"%s\"}}\n",
++			       "\"al_mac\":\"%s\",\"host\":\"%s\",\"proto_id\":\"%s\","
++			       "\"pair_mode\":\"wps\",\"pair_remaining\":180,"
++			       "\"message\":\"已开启 180 秒纳管窗口并向子节点发送 EasyMesh 配置请求，请等待子节点上线（约 10-60 秒）后刷新拓扑\"}}\n",
+ 			       fmt_mac, ehost, eproto);
+ 		return;
+ 	}
+@@ -4958,6 +5014,8 @@ static struct zmeshd_state *zmeshd_state_alloc(void)
  	st->intent.akm_mask = parse_encryption_akm("sae-mixed");
  	st->intent.channel_2g = 6U;
  	st->intent.channel_5g = 36U;
@@ -803,7 +854,7 @@ index 30d131f..36e7d78 100644
 +  return renderMeshTab(ctx);
  }
 diff --git a/package/zte/ferro-web/src/views/wireless/mesh.js b/package/zte/ferro-web/src/views/wireless/mesh.js
-index f4a031d..0fed30e 100644
+index f4a031d..4fc88a7 100644
 --- a/package/zte/ferro-web/src/views/wireless/mesh.js
 +++ b/package/zte/ferro-web/src/views/wireless/mesh.js
 @@ -10,11 +10,11 @@ import { UI_ICONS } from '../../lib/icons.js';
@@ -821,6 +872,15 @@ index f4a031d..0fed30e 100644
    ['aimesh', 'ASUS AiMesh'], ['tplink_tpds', 'TP-Link TPDS'], ['zml2', 'ZMesh L2'], ['zmesh_ext', 'ZMesh 扩展'],
  ];
  const P_MAP = Object.fromEntries(PROTOS);
+@@ -175,7 +175,7 @@ function adoptDlg(ctx, item, cfg, ro, reload) {
+     if (uIn.value.trim()) body.username = uIn.value.trim();
+     if (pIn.value) body.password = pIn.value;
+     if (pt > 0 && pt <= 65535) body.port = Math.round(pt);
+-    mPost(ctx, body, `已下发纳管（${host || mac}）`, reload, goB, '纳管中…', ro, true);
++    mPost(ctx, body, (res) => res?.message || res?.rpc_result?.message || `已下发纳管（${host || mac}），请等待子节点上线后刷新拓扑`, reload, goB, '纳管中…', ro, true);
+   });
+   ctx.store.openModal(
+     item ? `纳管子节点 · ${item.name || item.model || item.ip || macOf(item)}` : '手动纳管设备',
 @@ -413,7 +413,7 @@ function svgTopo(ctx, topo, expSet, onToggle, d, arch, aCfg, ro, reload, cliErr,
    const leg = (col, l, ds) => h('span', { class: 'row hint', style: { gap: '5px' } }, h('i', { style: { width: '13px', borderTop: `2px ${ds ? 'dashed' : 'solid'} ${col}` } }), l);
    return cls('stack',
@@ -944,8 +1004,68 @@ index 53291ac..68d1577 100644
              rChk
            ),
            fdbChk ? renderSwitchRow('跨节点转发表清理', '终端切换节点后立即清理旧转发表项，避免短暂丢包', fdbChk) : null,
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs b/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
+index e45f154..fffbdbf 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
+@@ -1419,15 +1419,16 @@ pub fn handle_wan_multiwan(sysroot: Option<&Path>, board: &BoardCapabilities) ->
+             let Some(name) = sec.name.as_deref() else {
+                 continue;
+             };
+-            if !name.starts_with("wan") {
++            let proto = sec.get("proto").unwrap_or("dhcp");
++            let lname = name.to_ascii_lowercase();
++            if !lname.contains("wan") && proto != "pppoe" {
+                 continue;
+             }
+-            let proto = sec.get("proto").unwrap_or("dhcp");
+             // P0: exclude IPv6 companion interfaces (`wan6`, `*_6`, `dhcpv6`) and bridge (`wan_bridge`, `proto=none`)
+-            if name == "wan6"
+-                || name == "wan_bridge"
+-                || name.ends_with("_6")
+-                || (name.ends_with('6') && proto == "dhcpv6")
++            if lname == "wan6"
++                || lname == "wan_bridge"
++                || lname.ends_with("_6")
++                || (lname.ends_with('6') && proto == "dhcpv6")
+                 || matches!(proto, "dhcpv6" | "none")
+             {
+                 continue;
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
+index d5dc557..b3f8243 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net.rs
+@@ -1888,6 +1888,10 @@ fn collect_clients(
+             // and never overwrite an existing local client's affiliation (`access_type`, `interface`,
+             // `online`, or radio telemetry) to `mesh-*`.
+             if !rinfo.managed_node {
++                // Discovered (not yet adopted) EasyMesh node: its 1905.1 associated-STA
++                // list is still real wireless evidence. Classify existing clients as
++                // wifi (never synthesize phantom entries) so AP clients behind an
++                // unadopted node are not misreported as wired.
+                 if let Some(e) = by_mac.get_mut(&norm_mac) {
+                     if e.ip.is_empty() && !rinfo.ip.is_empty() {
+                         e.ip = rinfo.ip.clone();
+@@ -1895,6 +1899,17 @@ fn collect_clients(
+                     if e.hostname.is_empty() && !rinfo.hostname.is_empty() {
+                         e.hostname = rinfo.hostname.clone();
+                     }
++                    if e.online && !local_wifi_macs.contains(&norm_mac) {
++                        e.access_type = "wifi".to_string();
++                        e.interface = if !rinfo.band.is_empty() {
++                            format!("mesh-{}", rinfo.band.to_ascii_lowercase())
++                        } else {
++                            "mesh-wifi".to_string()
++                        };
++                        if rinfo.signal_dbm.is_some() {
++                            e.signal_dbm = rinfo.signal_dbm;
++                        }
++                    }
+                 }
+                 continue;
+             }
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
-index 74518dc..953fb27 100644
+index 74518dc..03f650c 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
 @@ -280,7 +280,7 @@ fn uci_commit_and_reload(pkg: &str, reload_cmds: &[(&str, &[&str])]) -> Result<(
@@ -957,27 +1077,41 @@ index 74518dc..953fb27 100644
          }
      }
      Ok(())
-@@ -1055,6 +1055,33 @@ pub fn handle_security_nat_get(
+@@ -1055,6 +1055,48 @@ pub fn handle_security_nat_get(
      w.kv_str("dest_ip", &dmz_dest_ip);
      w.kv_str("src_zone", &dmz_src_zone);
      w.end_obj();
 +    // WAN reachability diagnosis: port forwarding only works with a public WAN IP.
++    // The dial interface is NOT always named "wan" (e.g. PPPOE-WAN), so enumerate
++    // netifd interfaces and pick the up PPPoE/WAN one; never report the LAN address.
 +    let mut wan_ip = String::new();
-+    if let Ok((0, out, _)) = crate::live_hw::run_cmd_capture_timeout(
-+        "ubus",
-+        &["call", "network.interface.wan", "status"],
-+        3000,
-+    ) {
-+        if let Some(pos) = out.find("\"address\"") {
-+            let rest = &out[pos + 9..];
-+            let ip: String = rest
-+                .chars()
-+                .skip_while(|c| !c.is_ascii_digit())
-+                .take_while(|c| c.is_ascii_digit() || *c == '.')
-+                .collect();
-+            if ip.parse::<std::net::Ipv4Addr>().is_ok() {
-+                wan_ip = ip;
++    let mut wan_iface = String::new();
++    {
++        let ifaces = crate::domains_net::fetch_live_ubus_interfaces(None);
++        let mut best: Option<(i32, String, String)> = None;
++        for (name, st) in &ifaces {
++            let lname = name.to_ascii_lowercase();
++            if !st.up || lname == "lan" || lname == "loopback" || lname.starts_with("lan") {
++                continue;
 +            }
++            let Some(addr) = st.ipv4_addresses.first() else { continue };
++            let ip = addr.split('/').next().unwrap_or(addr).to_string();
++            if ip.parse::<std::net::Ipv4Addr>().is_err() {
++                continue;
++            }
++            let mut score = 0i32;
++            if st.proto.eq_ignore_ascii_case("pppoe") { score += 40; }
++            if lname.contains("wan") { score += 30; }
++            if !st.gateway.is_empty() { score += 20; }
++            if lname == "wan" { score += 10; }
++            if score == 0 { continue; }
++            if best.as_ref().map(|(s, _, _)| score > *s).unwrap_or(true) {
++                best = Some((score, name.clone(), ip));
++            }
++        }
++        if let Some((_, n, ip)) = best {
++            wan_iface = n;
++            wan_ip = ip;
 +        }
 +    }
 +    let wan_kind = match wan_ip.parse::<std::net::Ipv4Addr>() {
@@ -988,10 +1122,11 @@ index 74518dc..953fb27 100644
 +    };
 +    w.kv_str("wan_ip", &wan_ip);
 +    w.kv_str("wan_kind", wan_kind);
++    w.kv_str("wan_iface", &wan_iface);
      w.key_arr("redirects");
      for r in &redirects {
          w.begin_obj();
-@@ -1354,6 +1381,8 @@ pub fn handle_security_nat_post(
+@@ -1354,6 +1396,8 @@ pub fn handle_security_nat_post(
                  };
                  uci_set(&format!("{sec_ref}.name"), &name)?;
                  uci_set(&format!("{sec_ref}.target"), "DNAT")?;
@@ -1013,8 +1148,155 @@ index 06e41b4..e46d500 100644
      } else if lc.contains("f7715tv3") {
          "F7715TV3".to_string()
      } else {
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs b/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
+index e569a73..59cc0e3 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
+@@ -78,22 +78,6 @@ pub struct CuratedPkg {
+ 
+ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+     // 组网远程 (mesh_remote)
+-    CuratedPkg {
+-        name: "ddnsto",
+-        zh_name: "DDNSTO 远程控制",
+-        zh_desc: "无需公网 IP，出门用浏览器直连光猫后台与内网设备（官方签名源）",
+-        category: "mesh_remote",
+-        install_pkgs: &["ddnsto"],
+-        tags: "远程 穿透 内网穿透 手机访问 后台",
+-    },
+-    CuratedPkg {
+-        name: "prplmesh-helper",
+-        zh_name: "EasyMesh 异品牌组网 (prplMesh)",
+-        zh_desc: "标准 EasyMesh R2+ 协议栈与自动纳管工具，含 prplmesh 核心与全部依赖（官方签名源）",
+-        category: "mesh_remote",
+-        install_pkgs: &["prplmesh-helper"],
+-        tags: "mesh 组网 漫游 easymesh prplmesh 副路由",
+-    },
+     CuratedPkg {
+         name: "tailscale",
+         zh_name: "Tailscale 异地组网",
+@@ -134,14 +118,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+         install_pkgs: &["ddns-scripts"],
+         tags: "动态域名 域名 公网",
+     },
+-    CuratedPkg {
+-        name: "mwan3",
+-        zh_name: "多线负载均衡 (mwan3)",
+-        zh_desc: "支持多条宽带分流叠加与断线主备自动切换",
+-        category: "mesh_remote",
+-        install_pkgs: &["mwan3"],
+-        tags: "多拨 多线 叠加 负载 切换",
+-    },
+     CuratedPkg {
+         name: "miniupnpd",
+         zh_name: "UPnP 自动端口映射",
+@@ -162,9 +138,9 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+     CuratedPkg {
+         name: "btrfs-progs",
+         zh_name: "Btrfs 磁盘格式支持",
+-        zh_desc: "一次性安装 Btrfs 内核驱动与格式化工具，支持读写 Linux / 群晖 Btrfs 硬盘",
++        zh_desc: "Btrfs 格式化与检查工具（内核驱动需固件内置）",
+         category: "storage_dl",
+-        install_pkgs: &["kmod-fs-btrfs", "btrfs-progs"],
++        install_pkgs: &["btrfs-progs"],
+         tags: "磁盘 硬盘 格式化 btrfs 存储 群晖 usb",
+     },
+     CuratedPkg {
+@@ -273,46 +249,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+         tags: "usb 检测 硬件 外设",
+     },
+     // 驱动与文件系统 (drivers_fs)
+-    CuratedPkg {
+-        name: "kmod-usb-net-rndis",
+-        zh_name: "USB 手机共享网络驱动 (RNDIS)",
+-        zh_desc: "安卓手机或随身 Wi-Fi 插光猫 USB 口直接当备用宽带（官方签名源）",
+-        category: "drivers_fs",
+-        install_pkgs: &["kmod-usb-net-rndis"],
+-        tags: "usb 网卡 手机 共享网络 备用宽带 驱动",
+-    },
+-    CuratedPkg {
+-        name: "kmod-usb-net-cdc-ncm",
+-        zh_name: "USB 4G/5G 上网卡驱动 (NCM)",
+-        zh_desc: "支持华为 / 中兴等常见高速 USB 4G/5G 网卡接入（官方签名源）",
+-        category: "drivers_fs",
+-        install_pkgs: &["kmod-usb-net-cdc-ncm"],
+-        tags: "4g 5g 网卡 usb 驱动",
+-    },
+-    CuratedPkg {
+-        name: "kmod-usb-net-qmi-wwan",
+-        zh_name: "高通 4G/5G 模块驱动 (QMI)",
+-        zh_desc: "支持移远 / 高通芯片 USB 5G/LTE 通信模块拨号（官方签名源）",
+-        category: "drivers_fs",
+-        install_pkgs: &["kmod-usb-net-qmi-wwan"],
+-        tags: "5g lte 模块 qmi 驱动 usb",
+-    },
+-    CuratedPkg {
+-        name: "kmod-fs-nfs",
+-        zh_name: "NFS 网络文件系统驱动",
+-        zh_desc: "挂载局域网 NAS 或 Linux 服务器的 NFS 共享目录（官方签名源）",
+-        category: "drivers_fs",
+-        install_pkgs: &["kmod-fs-nfs"],
+-        tags: "nfs 挂载 nas 驱动 文件系统",
+-    },
+-    CuratedPkg {
+-        name: "kmod-fs-xfs",
+-        zh_name: "XFS 文件系统驱动",
+-        zh_desc: "让光猫 USB 口支持读写 XFS 格式外接硬盘（官方签名源）",
+-        category: "drivers_fs",
+-        install_pkgs: &["kmod-fs-xfs"],
+-        tags: "xfs 硬盘 磁盘 驱动 文件系统",
+-    },
+     CuratedPkg {
+         name: "etherwake",
+         zh_name: "EtherWake 网卡唤醒",
+@@ -322,14 +258,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+         tags: "唤醒 mac wol",
+     },
+     // 代理与安全 (proxy_sec)
+-    CuratedPkg {
+-        name: "ferro-ipsec-gw",
+-        zh_name: "硬件加速 IPsec 全局/分流网关",
+-        zh_desc: "调用 ZX279133 BTTL SEC AES-GCM 硬件加密引擎，支持智能大陆分流与全局代理一键切换",
+-        category: "proxy_sec",
+-        install_pkgs: &["ferro-ipsec-gw"],
+-        tags: "全局 代理 梯子 ipsec 分流 硬件加速",
+-    },
+     CuratedPkg {
+         name: "sing-box",
+         zh_name: "sing-box 通用代理核心",
+@@ -354,14 +282,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+         install_pkgs: &["rp-pppoe-server"],
+         tags: "pppoe 拨号 服务器 账号 爱快 认证",
+     },
+-    CuratedPkg {
+-        name: "kmod-nft-connlimit",
+-        zh_name: "单机连接数限制内核模块",
+-        zh_desc: "为爱快风格单机最大并发连接数限制提供 nftables 内核级支撑",
+-        category: "net_tools",
+-        install_pkgs: &["kmod-nft-connlimit"],
+-        tags: "连接数 限制 nft connlimit 爱快",
+-    },
+     CuratedPkg {
+         name: "smartdns",
+         zh_name: "SmartDNS 智能解析",
+@@ -629,8 +549,14 @@ fn read_apk_repos(sysroot: Option<&Path>) -> Vec<String> {
+ }
+ 
+ fn run_apk_command(args: &[&str]) -> Result<(i32, String), String> {
++    // Large plugins (tailscale/adguardhome ~30MB) on slow lines need more than 90s.
++    let timeout_ms = if matches!(args.first(), Some(&"add") | Some(&"update")) {
++        300_000
++    } else {
++        90_000
++    };
+     let (code, mut combined, stderr) =
+-        crate::live_hw::run_cmd_capture_timeout("/usr/bin/apk", args, 90_000)
++        crate::live_hw::run_cmd_capture_timeout("/usr/bin/apk", args, timeout_ms)
+             .map_err(|e| format!("failed to execute /usr/bin/apk: {e}"))?;
+ 
+     if !stderr.trim().is_empty() {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
-index 97c336d..50e822b 100644
+index 97c336d..9822c2b 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
 @@ -111,6 +111,12 @@ struct AuditCurrent {
@@ -1030,7 +1312,7 @@ index 97c336d..50e822b 100644
  
      // DNS
      dns_servers: Vec<String>,
-@@ -797,6 +803,39 @@ fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
+@@ -797,14 +803,50 @@ fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
      cur.has_network_uci = !net_uci.is_empty();
      cur.has_firewall_uci = !fw_uci.is_empty();
      cur.has_wireless_uci = !wifi_uci.is_empty();
@@ -1070,7 +1352,37 @@ index 97c336d..50e822b 100644
      cur.has_sqm_uci = !sqm_uci.is_empty();
      cur.has_dhcp_uci = !dhcp_uci.is_empty();
  
-@@ -1919,6 +1958,57 @@ fn evaluate_audit(cur: &AuditCurrent) -> AuditReport {
+     // 2. Network: WAN, WAN6, Globals (packet_steering)
+-    if let Some(wan) = net_uci
+-        .iter()
+-        .find(|s| s.stype == "interface" && s.name == "wan")
+-    {
++    if let Some(wan) = net_uci.iter().find(|s| {
++        s.stype == "interface"
++            && (s.name.eq_ignore_ascii_case("wan")
++                || s.name.to_ascii_lowercase().contains("wan")
++                || s.opt("proto") == Some("pppoe"))
++            && s.opt("proto") != Some("dhcpv6")
++    }) {
+         cur.wan_proto = wan.opt("proto").unwrap_or("").to_string();
+         cur.wan_device = wan
+             .opt("device")
+@@ -1134,8 +1176,14 @@ fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
+             .split('.')
+             .next()
+             .unwrap_or(cur.wan_device.as_str());
++        let pppoe_dev = live_addrs
++            .keys()
++            .find(|k| k.to_ascii_lowercase().starts_with("pppoe-"))
++            .cloned()
++            .unwrap_or_default();
+         let wan_candidates = [
+             live_wan_ifname.as_str(),
++            pppoe_dev.as_str(),
+             "pppoe-wan",
+             cur.wan_device.as_str(),
+             wan_base_dev,
+@@ -1919,6 +1967,57 @@ fn evaluate_audit(cur: &AuditCurrent) -> AuditReport {
          });
      }
  
@@ -1128,7 +1440,7 @@ index 97c336d..50e822b 100644
      let score: u64 = checks.iter().map(|c| c.points).sum::<u64>().min(100);
      let optimal_count = checks.iter().filter(|c| c.status == "optimal").count() as u64;
      let issue_count = (checks.len() as u64).saturating_sub(optimal_count);
-@@ -2201,6 +2291,7 @@ pub fn handle_setup_audit(sysroot: Option<&Path>, board: &BoardCapabilities) ->
+@@ -2201,6 +2300,7 @@ pub fn handle_setup_audit(sysroot: Option<&Path>, board: &BoardCapabilities) ->
          Some(k) if k > 0 => w.kv_u64("cpu_cur_mhz", k / 1000),
          _ => w.kv_null("cpu_cur_mhz"),
      }
@@ -1136,7 +1448,7 @@ index 97c336d..50e822b 100644
      w.kv_str("wifi_ssid", &report.current.wifi_ssid);
      w.kv_str("wifi_5g_htmode", &report.current.wifi_5g_htmode);
      w.kv_str("wifi_5g_channel", &report.current.wifi_5g_channel);
-@@ -2856,9 +2947,66 @@ pub fn handle_setup_optimize(
+@@ -2856,9 +2956,66 @@ pub fn handle_setup_optimize(
      if !wifi_optimize {
          steps.push(OptimizeStep {
              id: "wifi",
@@ -1265,7 +1577,7 @@ index 4bdd0ee..d0ab56e 100644
          }
      }
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/zmesh.rs b/package/zte/zte-rs/crates/ferro-apid/src/zmesh.rs
-index 35a11c6..2b7264b 100644
+index 35a11c6..7c09d5e 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/zmesh.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/zmesh.rs
 @@ -1432,6 +1432,17 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
@@ -1335,7 +1647,30 @@ index 35a11c6..2b7264b 100644
          run_uci(&["commit", "zmesh"])?;
          Ok(())
      })();
-@@ -2237,10 +2283,28 @@ fn ensure_zmeshd_socket_ready_live(_body: &str) -> Result<(), String> {
+@@ -2146,10 +2192,18 @@ fn sync_zmesh_services_live(saved: &SavedMeshSettings) {
+                 let _ = run_uci_set_kv("prplmesh.config.management_mode", "Multi-AP-Agent");
+                 let _ = run_uci_set_kv("prplmesh.config.master", "0");
+             } else {
+-                let _ = run_uci_set_kv(
+-                    "prplmesh.config.management_mode",
+-                    "Multi-AP-Controller-and-Agent",
+-                );
++                // Wireless-less controller (F7005MV3): prplMesh must run as a
++                // standalone Multi-AP-Controller; Controller-and-Agent would
++                // wait forever for local wlan0/wlan1 hostapd sockets.
++                let mode = if Path::new("/etc/config/wireless").exists() {
++                    "Multi-AP-Controller-and-Agent"
++                } else {
++                    "Multi-AP-Controller"
++                };
++                let _ = run_uci_set_kv("prplmesh.config.management_mode", mode);
++                if mode == "Multi-AP-Controller" {
++                    let _ = run_uci_set_kv("prplmesh.config.mandatory_interfaces", "");
++                }
+                 let _ = run_uci_set_kv("prplmesh.config.master", "1");
+                 if !is_placeholder_mesh_ssid(ssid) && psk.len() >= 8 {
+                     let _ = run_uci_set_kv("prplmesh.config.ssid", ssid);
+@@ -2237,10 +2291,28 @@ fn ensure_zmeshd_socket_ready_live(_body: &str) -> Result<(), String> {
  /// and commit them atomically to `/etc/config/zmesh` so pure `sync_all` pushes live main-router
  /// Wi-Fi rather than stale `zmesh.global` values or placeholder `ZMesh`/`ZWRT` defaults.
  fn sync_from_primary_router_to_zmesh_live() -> Result<PrimaryWifiCreds, String> {
@@ -1368,6 +1703,19 @@ index 35a11c6..2b7264b 100644
      write_primary_creds_to_zmesh_uci(&creds)?;
      if let Err(e) = run_uci(&["commit", "zmesh"]) {
          let _ = run_uci(&["revert", "zmesh"]);
+@@ -3217,6 +3289,12 @@ pub fn handle_wireless_mesh_post(
+         if let Some(fl) = extract_json_u64(res, "failed") {
+             w.kv_u64("failed", fl);
+         }
++        if let Some(msg) = extract_json_string(res, "message") {
++            w.kv_str("message", &msg);
++        }
++        if let Some(st) = extract_json_string(res, "status") {
++            w.kv_str("status", &st);
++        }
+     }
+     let node_rooms = load_mesh_rooms(sysroot);
+     w.key_obj("node_rooms");
 diff --git a/package/zte/zte-rs/crates/zte-ota/src/board.rs b/package/zte/zte-rs/crates/zte-ota/src/board.rs
 index f5b9915..94219d3 100644
 --- a/package/zte/zte-rs/crates/zte-ota/src/board.rs
@@ -1408,15 +1756,3 @@ index f5b9915..94219d3 100644
          _ => (None, "Unsupported device board".to_string()),
      }
  }
-diff --git a/target/linux/zte/image/pon-onus.mk b/target/linux/zte/image/pon-onus.mk
---- a/target/linux/zte/image/pon-onus.mk
-+++ b/target/linux/zte/image/pon-onus.mk
-@@ -115,6 +115,8 @@ define Device/zte_f7005mv3
-   DEVICE_MODEL := ZXHN F7005MV3
-   DEVICE_DTS := zx279133-zte-f7005mv3
-   KERNEL_SIZE := 16384k
-+  # F7005MV3 has no local Wi-Fi or downstream FTTR hardware.
-+  DEVICE_PACKAGES := $(filter-out zte-fttrd zte-wifi7-runtime,$(ZTE_ONU_COMMON_PACKAGES))
-   SUPPORTED_DEVICES += zte,f7005mv3 zte,zxhn-f7005mv3
- endef
- TARGET_DEVICES += zte_f7005mv3

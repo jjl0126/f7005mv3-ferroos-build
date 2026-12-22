@@ -47,6 +47,12 @@ for f in /etc/apk/repositories.d/distfeeds.list; do
 done
 rm -f /etc/apk/repositories.d/g100s-kmods.list \
 	/etc/apk/repositories.d/zwrt-g100s-kmods.list
+# App store: only the official OpenWrt 25.12 feeds (signed with the shipped
+# openwrt-25.12 key) may stay enabled. Drop any leftover G100 kmod feed lines
+# (untrusted key + wrong kernel ABI) that break `apk update` for every plugin.
+for f in /etc/apk/repositories.d/*.list; do
+	[ -f "$f" ] && sed -i '/heroicus\.github\.io/d' "$f"
+done
 
 # v4.3: Mesh controller is zmeshd (/etc/config/zmesh). Migrate legacy
 # zte_mesh AP signal config once, only when zmesh is still placeholder.
@@ -71,12 +77,30 @@ if [ -f /etc/config/zmesh ]; then
 	fi
 	# No local Wi-Fi / no FTTR on this board, ever.
 	uci -q set zmesh.global.role='controller'
-	uci -q set zmesh.global.arch_mode='zmesh_hybrid'
+	# Keep a user-selected prplMesh engine across upgrades; default to hybrid.
+	case "$(uci -q get zmesh.global.arch_mode)" in
+		prplmesh) ;;
+		*) uci -q set zmesh.global.arch_mode='zmesh_hybrid' ;;
+	esac
 	uci -q set zmesh.global.fttr_auto_enroll='0'
 	uci -q set zmesh.global.fttr_cascade='0'
 	uci -q set zmesh.global.mlo_enable='0'
 	uci -q commit zmesh
 	chmod 600 /etc/config/zmesh 2>/dev/null
+fi
+# prplMesh is preinstalled for third-party EasyMesh onboarding, controller-only
+# (no local radio): never wait for wlan0/wlan1 hostapd sockets, never auto-adopt
+# this router as an agent. It stays off until selected in the Mesh page.
+if [ -f /etc/config/prplmesh ]; then
+	uci -q set prplmesh.config.management_mode='Multi-AP-Controller'
+	uci -q set prplmesh.config.mandatory_interfaces=''
+	uci -q set prplmesh.config.auto_adopt='0'
+	uci -q set prplmesh.config.auto_adopt_state='disabled'
+	if [ "$(uci -q get zmesh.global.arch_mode)" != "prplmesh" ]; then
+		uci -q set prplmesh.config.enabled='0'
+	fi
+	uci -q commit prplmesh
+	chmod 600 /etc/config/prplmesh 2>/dev/null
 fi
 [ -x /etc/init.d/zte-meshd ] && /etc/init.d/zte-meshd disable 2>/dev/null
 [ -x /etc/init.d/zmesh-agent ] && /etc/init.d/zmesh-agent disable 2>/dev/null
