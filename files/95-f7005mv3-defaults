@@ -48,4 +48,37 @@ done
 rm -f /etc/apk/repositories.d/g100s-kmods.list \
 	/etc/apk/repositories.d/zwrt-g100s-kmods.list
 
+# v4.3: Mesh controller is zmeshd (/etc/config/zmesh). Migrate legacy
+# zte_mesh AP signal config once, only when zmesh is still placeholder.
+if [ -f /etc/config/zmesh ]; then
+	_z_ssid="$(uci -q get zmesh.global.ssid)"
+	_l_ssid="$(uci -q get zte_mesh.global.ssid)"
+	case "$_z_ssid" in ''|ZMesh|ZWRT) _z_placeholder=1 ;; *) _z_placeholder=0 ;; esac
+	if [ "$_z_placeholder" = 1 ] && [ -n "$_l_ssid" ]; then
+		for _k in ssid encryption ssid_5g encryption_5g smart_connect hidden \
+			guest_enabled guest_ssid channel_2g channel_5g \
+			htmode_2g htmode_5g txpower_2g txpower_5g; do
+			_v="$(uci -q get "zte_mesh.global.$_k")"
+			[ -n "$_v" ] && uci -q set "zmesh.global.$_k=$_v"
+		done
+		_v="$(uci -q get zte_mesh.global.key)"; [ -z "$_v" ] && _v="$(uci -q get zte_mesh.global.passphrase)"
+		[ -n "$_v" ] && uci -q set "zmesh.global.passphrase=$_v"
+		_v="$(uci -q get zte_mesh.global.key_5g)"; [ -z "$_v" ] && _v="$(uci -q get zte_mesh.global.passphrase_5g)"
+		[ -n "$_v" ] && uci -q set "zmesh.global.passphrase_5g=$_v"
+		_v="$(uci -q get zte_mesh.global.guest_key)"
+		[ -n "$_v" ] && uci -q set "zmesh.global.guest_key=$_v"
+		uci -q set zmesh.global.enabled='1'
+	fi
+	# No local Wi-Fi / no FTTR on this board, ever.
+	uci -q set zmesh.global.role='controller'
+	uci -q set zmesh.global.arch_mode='zmesh_hybrid'
+	uci -q set zmesh.global.fttr_auto_enroll='0'
+	uci -q set zmesh.global.fttr_cascade='0'
+	uci -q set zmesh.global.mlo_enable='0'
+	uci -q commit zmesh
+	chmod 600 /etc/config/zmesh 2>/dev/null
+fi
+[ -x /etc/init.d/zte-meshd ] && /etc/init.d/zte-meshd disable 2>/dev/null
+[ -x /etc/init.d/zmesh-agent ] && /etc/init.d/zmesh-agent disable 2>/dev/null
+
 exit 0

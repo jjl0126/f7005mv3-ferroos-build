@@ -3,7 +3,7 @@ set -euo pipefail
 
 export PYTHONDONTWRITEBYTECODE=1
 UPSTREAM_REPO=https://github.com/Heroicus/ZWRT-G100S-17N3.git
-UPSTREAM_COMMIT=7e19ec17e4b9763f3d400e21b949e13fd2966764
+UPSTREAM_COMMIT=28f14ae9bd97b853b0bee7dbd86e2c48766d7a92
 BUILD_REPO_DIR="$PWD"
 exec > >(tee -a "$BUILD_REPO_DIR/build-full.log") 2>&1
 on_exit() {
@@ -118,9 +118,11 @@ make defconfig
 grep -Fxq 'CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y' .config
 grep -Fxq 'CONFIG_PACKAGE_zte-core=y' .config
 grep -Fxq 'CONFIG_PACKAGE_ferro-web=y' .config
-grep -Fxq 'CONFIG_PACKAGE_zte-meshd=y' .config
+grep -Fxq 'CONFIG_PACKAGE_zmeshd=y' .config
+grep -Fxq 'CONFIG_PACKAGE_zmeshd-ir=y' .config
+grep -Fxq 'CONFIG_PACKAGE_zmesh-ctl=y' .config
 grep -Fxq 'CONFIG_PACKAGE_libiwinfo=y' .config
-! grep -Eq '^CONFIG_PACKAGE_(kmod-zte-zx279201|zte-miniolt|zte-fttrd|kmod-mt7996e)=[ym]$' .config
+! grep -Eq '^CONFIG_PACKAGE_(kmod-zte-zx279201|zte-miniolt|zte-fttrd|kmod-mt7996e|zte-wifi7-runtime|luci-app-zte-fttr|zte-meshd|zmesh-agent)=[ym]$' .config
 echo '::endgroup::'
 
 echo '::group::Download sources'
@@ -168,7 +170,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
   gh release create "$tag" out-f7005mv3/* \
     --repo "$GITHUB_REPOSITORY" \
     --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
-    --notes "ZTE F7005MV3 only. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+    --notes "ZTE F7005MV3 only, FerroOS v4.3, no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd). Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
 else
   echo "Local build done. Firmware in: $BUILD_REPO_DIR/out-f7005mv3"
   ls -l out-f7005mv3
