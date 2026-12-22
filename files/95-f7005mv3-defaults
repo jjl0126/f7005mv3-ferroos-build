@@ -20,14 +20,13 @@ if [ -f /etc/config/zte_ota ]; then
 fi
 [ -x /etc/init.d/zte-ota-confirm ] && /etc/init.d/zte-ota-confirm disable 2>/dev/null
 
-# Hardware flow offloading on first install, without undoing an explicit
-# user choice preserved across sysupgrade.
-if [ -z "$(uci -q get firewall.@defaults[0].flow_offloading)" ] && \
-   [ -z "$(uci -q get firewall.@defaults[0].flow_offloading_hw)" ]; then
-	uci -q set firewall.@defaults[0].flow_offloading='1'
-	uci -q set firewall.@defaults[0].flow_offloading_hw='1'
-	uci -q commit firewall
-fi
+# Software + hardware flow offloading on. DNAT port-forward flows are
+# kept out of the flowtable by the fw4 template (008 patch), so hardware
+# offload no longer breaks mapped services; a hw=0 left over from the
+# old workaround is restored to 1 on upgrade.
+uci -q set firewall.@defaults[0].flow_offloading='1'
+uci -q set firewall.@defaults[0].flow_offloading_hw='1'
+uci -q commit firewall
 
 # 192 MiB zstd ZRAM headroom on 512 MiB RAM, only when unset.
 if [ -x /etc/init.d/zram ]; then
@@ -52,6 +51,13 @@ rm -f /etc/apk/repositories.d/g100s-kmods.list \
 # (untrusted key + wrong kernel ABI) that break `apk update` for every plugin.
 for f in /etc/apk/repositories.d/*.list; do
 	[ -f "$f" ] && sed -i '/heroicus\.github\.io/d' "$f"
+done
+# downloads.openwrt.org is effectively unreachable on the user's broadband
+# (apk update hangs past the store timeout). Rewrite any leftover official
+# feed lines, including ones preserved in the overlay across sysupgrade,
+# to the USTC mirror (same signed packages.adb, openwrt-25.12 key).
+for f in /etc/apk/repositories.d/*.list; do
+	[ -f "$f" ] && sed -i 's|https\?://downloads\.openwrt\.org/|https://mirrors.ustc.edu.cn/openwrt/|g' "$f"
 done
 
 # v4.3: Mesh controller is zmeshd (/etc/config/zmesh). Migrate legacy

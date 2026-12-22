@@ -209,6 +209,40 @@ index 5dfe372..8538edb 100644
  	st->intent.band_steering = true;
  	st->intent.roam_11k = true;
  	st->intent.roam_11v = true;
+diff --git a/package/network/config/firewall4/patches/008-fw4-keep-dnat-flows-out-of-flowtable.patch b/package/network/config/firewall4/patches/008-fw4-keep-dnat-flows-out-of-flowtable.patch
+new file mode 100644
+index 0000000..37953eb
+--- /dev/null
++++ b/package/network/config/firewall4/patches/008-fw4-keep-dnat-flows-out-of-flowtable.patch
+@@ -0,0 +1,28 @@
++From: F7005MV3 build <f7005mv3@zwrt.local>
++Subject: [PATCH] fw4: keep DNAT port-forward flows out of the flowtable
++
++On ZX279133 the NPU hardware flowtable mishandles inbound DNAT
++(port-forward / DMZ) flows: the TCP handshake completes and the first
++data packet (e.g. a TLS ClientHello) is forwarded to the LAN host, but
++no reply ever comes back, so mapped HTTPS services hang while plain
++TCP connects succeed. Turning flow_offloading_hw off fixes the mapping
++but loses hardware offload for all traffic.
++
++Accept DNAT flows in the forward chain before the flowtable admission
++rules so they always take the kernel software path (which handles the
++address rewrite correctly), while ordinary outbound flows keep using
++the hardware flowtable. This mirrors the existing post-admission
++"ct status dnat accept" handling in other FerroOS firewall code, just
++moved ahead of `flow offload @ft`.
++
++---
++--- a/root/usr/share/firewall4/templates/ruleset.uc
+++++ b/root/usr/share/firewall4/templates/ruleset.uc
++@@ -135,6 +135,7 @@
++ {% fw4.includes('chain-prepend', 'forward') %}
++ 		ct mark 0x5351fffe meta l4proto tcp counter reject with tcp reset comment "!fw4: FerroOS SQM L7 drop TCP";
++ 		ct mark 0x5351fffe counter drop comment "!fw4: FerroOS SQM L7 drop";
+++		ct status dnat counter accept comment "!fw4: DNAT port-forward flows bypass flowtable (NPU hw offload drops replies)";
++ {% if (length(flowtable_devices) > 0): %}
++ 		meta mark & 0x000f0000 == 0 meta mark & 0x00100000 == 0 meta mark & 0x0000ff00 != 0x00000100 iifname != "xfrm*" oifname != "xfrm*" iifname != "wg*" oifname != "wg*" meta nfproto ipv4 meta l4proto { tcp, udp } ip daddr != 224.0.0.0/4 flow offload @ft;
++ 		meta mark & 0x000f0000 == 0 meta mark & 0x00100000 == 0 meta mark & 0x0000ff00 != 0x00000100 iifname != "xfrm*" oifname != "xfrm*" iifname != "wg*" oifname != "wg*" meta nfproto ipv6 meta l4proto { tcp, udp } ip6 daddr != ff00::/8 flow offload @ft;
 diff --git a/package/zte/ferro-web/src/lib/icons.js b/package/zte/ferro-web/src/lib/icons.js
 index 8c8f299..d0295c4 100644
 --- a/package/zte/ferro-web/src/lib/icons.js
@@ -697,9 +731,18 @@ index 86e88e1..88393e3 100644
      }).catch(() => {});
      subscribeLive(ctx, wrap, 'overview', (st, ch) => {
 diff --git a/package/zte/ferro-web/src/views/security/index.js b/package/zte/ferro-web/src/views/security/index.js
-index 3fb6dee..7a149b1 100644
+index 3fb6dee..85d8404 100644
 --- a/package/zte/ferro-web/src/views/security/index.js
 +++ b/package/zte/ferro-web/src/views/security/index.js
+@@ -336,7 +336,7 @@ async function renderFirewallView(ctx) {
+     ]);
+ 
+     const swF = mkSwitch('软件流量卸载', '内核快速转发', def.sw, (c) => { if (!c) hwF.chk.checked = false; }, rp);
+-    const hwF = mkSwitch('NPU 硬件加速卸载', '卸载至 ZX279133 硬件流表', def.hw, (c) => { if (c) swF.chk.checked = true; }, rp);
++    const hwF = mkSwitch('NPU 硬件加速卸载', '卸载至 ZX279133 硬件流表；端口映射流自动走软件转发，不受影响', def.hw, (c) => { if (c) swF.chk.checked = true; }, rp);
+     const synS = mkSwitch('SYN Flood 防护', '拦截半连接泛洪', def.syn, null, rp);
+     const fcS = mkSwitch('FullCone 锥形 NAT', '提升联机与 P2P 穿透', def.fc, null, rp);
+     const inS = mkSelect(POLICY_OPTS, def.input, { disabled: rp });
 @@ -499,7 +499,18 @@ async function renderNatView(ctx) {
      const dmzB = subBtn('保存 DMZ', rp);
      const saveDmz = async (enabled, ip) => { await ctx.api.post(`${SEC_API}nat`, { action: 'set_dmz', enabled, dest_ip: ip, src_zone: dmzZ }, LONG_OPTS); ctx.store.toast(enabled ? `DMZ 已指向 ${ip}` : 'DMZ 已关闭', 'ok'); await reload(); };
@@ -721,9 +764,20 @@ index 3fb6dee..7a149b1 100644
        h('form', {
          class: 'stack',
 diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
-index 66e9aae..d91ab42 100644
+index 66e9aae..b50246e 100644
 --- a/package/zte/ferro-web/src/views/system/index.js
 +++ b/package/zte/ferro-web/src/views/system/index.js
+@@ -293,8 +293,8 @@ function mountProbe(ctx, host, getCard, { waitSec = 60, title, detail, prevBootI
+       const rem = Math.max(0, waitSec - sec);
+       fill.style.width = `${Math.min(98, Math.max(4, Math.round((sec / waitSec) * 100)))}%`;
+       cdEl.textContent = rem > 0 ? `预计剩余 ${rem} 秒` : (seenDown ? '等待控制面恢复…' : '等待设备重启确认…');
+-      if (rem === 0) reBtn.style.display = 'inline-flex';
+-      if (sec >= 12 && sec % 3 === 0) probe(false);
++      if (rem === 0) { reBtn.style.display = 'inline-flex'; stEl.textContent = '仍未检测到恢复，可手动打开 http://192.168.31.1/ferro/（不要用 https），或点立即检测。'; }
++      if (sec >= 5 && sec % 3 === 0) probe(false);
+     }, 1000);
+   }
+   return stop;
 @@ -345,7 +345,7 @@ function genCard(ctx, g, genErr, ota, reload) {
        fld('地区与时区', zSel),
        fld('POSIX 时区', tIn, hint('切换地区自动同步')),
@@ -733,6 +787,25 @@ index 66e9aae..d91ab42 100644
          mkB('打开向导', 'btn-sm', () => ctx.store.navigate('system/setup'))
        )
      )
+@@ -510,15 +510,15 @@ function localFlashSec(ctx, ota, g) {
+         if (stopP) stopP();
+         ph = 'flashing';
+         stopP = mountProbe(ctx, host, () => wrap, {
+-          waitSec: 90, prevBootId,
++          waitSec: 180, prevBootId,
+           title: '正在刷写固件并重启，切勿断电！',
+-          detail: `${(r?.keep_config ?? keep) ? '保留配置' : '清除配置'} · SHA-256 ${String(r?.sha256 || stg.sha256 || '').slice(0, 16)}…`,
++          detail: `${(r?.keep_config ?? keep) ? '保留配置' : '清除配置'} · 约 2-3 分钟恢复 · 用 http://192.168.31.1/ferro/ 打开（不要用 https）· SHA-256 ${String(r?.sha256 || stg.sha256 || '').slice(0, 16)}…`,
+           onBadge: setB,
+         });
+       } catch (e) { eBox.appendChild(A('danger', '刷写失败', errS(e))); go.disabled = false; go.textContent = '确认立即刷写'; }
+     });
+     ctx.store.openModal('确认刷写本地固件', stk(12,
+-      A('danger', '刷写期间严禁断电', keep ? '执行 sysupgrade 并保留配置，约 90 秒。' : '清除全部配置恢复出厂默认，请确认已备份！'),
++      A('danger', '刷写期间严禁断电', keep ? '执行 sysupgrade 并保留配置，重启约 2-3 分钟，期间后台打不开是正常的；恢复后用 http://192.168.31.1/ferro/ 打开，不要用 https。' : '清除全部配置恢复出厂默认，请确认已备份！'),
+       eBox,
+       kv([['固件', stg.filename || fName, MN_B], ['大小', fmtBytes(stg.size_bytes || tot), MN], ['SHA-256', stg.sha256 || '--', MN_S], ['策略', keep ? '保留配置' : '清除配置']])
+     ), mFoot(ctx, go));
 diff --git a/package/zte/ferro-web/src/views/system/setup.js b/package/zte/ferro-web/src/views/system/setup.js
 index 809f77c..c890a1b 100644
 --- a/package/zte/ferro-web/src/views/system/setup.js
@@ -1296,7 +1369,7 @@ index e569a73..59cc0e3 100644
  
      if !stderr.trim().is_empty() {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
-index 97c336d..9822c2b 100644
+index 97c336d..699d326 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
 @@ -111,6 +111,12 @@ struct AuditCurrent {
@@ -1448,6 +1521,15 @@ index 97c336d..9822c2b 100644
      w.kv_str("wifi_ssid", &report.current.wifi_ssid);
      w.kv_str("wifi_5g_htmode", &report.current.wifi_5g_htmode);
      w.kv_str("wifi_5g_channel", &report.current.wifi_5g_channel);
+@@ -2708,7 +2808,7 @@ pub fn handle_setup_optimize(
+                 id: "hw_offload",
+                 title: "NPU 硬件卸载与双核中断隔离",
+                 status: "applied",
+-                detail: "已开启软件+NPU 硬件 NAT 卸载与 SYN 防护，保持双核硬件 IRQ 隔离 (packet_steering=0)、g100s-lowlat 与 CPU 满速 (performance @ 1200 MHz)".to_string(),
++                detail: "已开启软件+NPU 硬件 NAT 卸载与 SYN 防护（端口映射 DNAT 流自动绕过硬件流表走软件转发，映射不受影响），保持双核硬件 IRQ 隔离 (packet_steering=0)、g100s-lowlat 与 CPU 满速 (performance @ 1200 MHz)".to_string(),
+             });
+         } else {
+             steps.push(OptimizeStep {
 @@ -2856,9 +2956,66 @@ pub fn handle_setup_optimize(
      if !wifi_optimize {
          steps.push(OptimizeStep {
@@ -1756,3 +1838,24 @@ index f5b9915..94219d3 100644
          _ => (None, "Unsupported device board".to_string()),
      }
  }
+diff --git a/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs b/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs
+index ef81388..37e8e70 100644
+--- a/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs
++++ b/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs
+@@ -539,6 +539,16 @@ impl FlowtableAdmissionPolicy {
+             comment: "zwrt:quarantine-fwd-dst-v6".to_string(),
+         });
+ 
++        // DNAT port-forward flows must never enter the flowtable: the
++        // ZX279133 NPU hardware offload drops their replies (mapped HTTPS
++        // hangs after the handshake). Accept them on the software path
++        // before flowtable admission; ordinary flows keep hw offload.
++        rules.push(OrderedForwardRule {
++            stage: AdmissionStage::ExplicitBlockAndQuarantine,
++            nft_expr: "ct status dnat counter accept".to_string(),
++            comment: "zwrt:dnat-bypass-flowtable".to_string(),
++        });
++
+         // Stage 2 + Stage 3 + Stage 5: Conditional flowtable admission with explicit VPN/proxy/gate guards
+         if self.flowtable_enabled {
+             let mut guards = String::new();
