@@ -3943,3 +3943,219 @@ index a0b0c450..4457310a 100755
  
  hash_file() {
  	if command -v sha256sum >/dev/null 2>&1; then
+diff --git a/package/zte/zte-pon-tools/files/zte-pon-mac.init b/package/zte/zte-pon-tools/files/zte-pon-mac.init
+index 19b4dc53..bc6320c3 100755
+--- a/package/zte/zte-pon-tools/files/zte-pon-mac.init
++++ b/package/zte/zte-pon-tools/files/zte-pon-mac.init
+@@ -85,7 +85,11 @@ migrate_pon_override() {
+ 	fi
+ 	[ "$dirty" = 0 ] || uci -q commit pon || return 1
+ 	if [ -n "$clone" ] && [ -z "$cur$old" ]; then
+-		out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
++		if command -v timeout >/dev/null 2>&1; then
++			out="$(timeout 10 /usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
++		else
++			out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
++		fi
+ 	fi
+ 	return 0
+ }
+@@ -199,7 +203,11 @@ start() {
+ 	has_pon_hardware || return 0
+ 	[ -x /usr/sbin/zte-ponctl ] || return 0
+ 
+-	if out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)"; then
++	# START=15 is synchronous and before network (20): bound apply-mac
++	# so a hung PON/tag read can never block LAN/DHCP bring-up.
++	local _ponctl="/usr/sbin/zte-ponctl"
++	command -v timeout >/dev/null 2>&1 && _ponctl="timeout 10 $_ponctl"
++	if out="$($_ponctl apply-mac 2>&1)"; then
+ 		base_mac=""
+ 		pon_default=""
+ 		for tok in $out; do
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
+index 389b5117..704c9efd 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
+@@ -138,15 +138,28 @@ fn spawn_detached_sysupgrade(
+     };
+     // STRICT ANTI-BRICK INVARIANT: NEVER pass `-F` / `--force` to sysupgrade!
+     // Clear the flash lock file only if sysupgrade exits without rebooting.
+-    let shell_cmd = if keep_config {
+-        format!(
+-            "sleep 2 && /sbin/sysupgrade \"$1\" 2>{OTA_FLASH_ERR_LOG_PATH}; rc=$?; rm -f \"$2\"; exit $rc"
+-        )
+-    } else {
+-        format!(
+-            "sleep 2 && /sbin/sysupgrade -n \"$1\" 2>{OTA_FLASH_ERR_LOG_PATH}; rc=$?; rm -f \"$2\"; exit $rc"
+-        )
+-    };
++    // Field failure (F7005MV3): local upgrade left the box half-dead
++    // (solid LED, no DHCP, both mgmt addresses dead) until boot flashing.
++    // stage2 kill_remaining() exits 1 if a D-state process (PON/NPU
++    // daemons) cannot be killed, after services are already deleted.
++    // Mitigate: gracefully stop PON/Mesh daemons first (bounded), log
++    // stdout+stderr, and bound sysupgrade itself: on timeout force a
++    // reboot instead of hanging forever with procd feeding the watchdog.
++    let n_flag = if keep_config { "" } else { "-n " };
++    let shell_cmd = format!(
++        "sleep 2; \
++         for s in zte-pond zmeshd prplmesh; do \
++           [ -x /etc/init.d/$s ] && timeout 10 /etc/init.d/$s stop >/dev/null 2>&1; \
++         done; sync; \
++         if command -v timeout >/dev/null 2>&1; then \
++           timeout -k 10 900 /sbin/sysupgrade {n_flag}\"$1\"; \
++         else \
++           /sbin/sysupgrade {n_flag}\"$1\"; \
++         fi >{OTA_FLASH_ERR_LOG_PATH} 2>&1; \
++         rc=$?; rm -f \"$2\"; \
++         [ $rc -eq 124 ] && {{ echo b >/proc/sysrq-trigger; reboot -f; }}; \
++         exit $rc"
++    );
+     let mut cmd = Command::new("sh");
+     cmd.args(["-c", &shell_cmd, "_", path_str, lock_str])
+         .env_remove("LD_PRELOAD")
+diff --git a/target/linux/zte/zx279133/base-files/etc/init.d/f7005-net-guard b/target/linux/zte/zx279133/base-files/etc/init.d/f7005-net-guard
+new file mode 100755
+index 00000000..c53cc460
+--- /dev/null
++++ b/target/linux/zte/zx279133/base-files/etc/init.d/f7005-net-guard
+@@ -0,0 +1,100 @@
++#!/bin/sh /etc/rc.common
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# F7005MV3 post-upgrade LAN/DHCP guard + persistent boot log.
++#
++# Field failure: after a keep-config local sysupgrade the PC got no IP
++# ("unidentified network"), both management addresses were dead and the
++# power LED stayed solid indefinitely; only boot flashing recovered.
++# Fresh (boot-flash) installs boot fine, so the trigger lives in the
++# preserved config / first-boot path. This guard runs last (START=99):
++#   1. Snapshots boot evidence to /etc/ferro/last-boot.log (overlay,
++#      survives reboot; read it after recovery or from failsafe).
++#   2. If br-lan is missing/portless or LAN has no IPv4, repairs the
++#      network config (bridge ports from board.json, LAN address kept
++#      or 192.168.31.1) and restarts network + dnsmasq exactly once.
++#   3. If dnsmasq is down while LAN is up, restarts dnsmasq once.
++# Healthy boots only write the log; user config is otherwise untouched.
++
++START=99
++
++boot() {
++	grep -qE 'zte,(f7005mv3|zxhn-f7005mv3)' /proc/device-tree/compatible 2>/dev/null || return 0
++
++	local logdir=/etc/ferro log=/etc/ferro/last-boot.log
++	mkdir -p "$logdir" 2>/dev/null
++	[ -f "$log" ] && mv -f "$log" "$log.prev" 2>/dev/null
++	{
++		echo "=== f7005-net-guard $(date '+%Y-%m-%d %H:%M:%S') uptime=$(cut -d' ' -f1 /proc/uptime) ==="
++		echo "--- ip addr ---"; ip addr 2>/dev/null
++		echo "--- br-lan ports ---"; ls /sys/class/net/br-lan/brif 2>/dev/null
++		echo "--- network config ---"; uci -q show network 2>/dev/null
++		echo "--- dhcp config ---"; uci -q show dhcp 2>/dev/null
++		echo "--- processes (D state) ---"
++		for s in /proc/[0-9]*/stat; do
++			awk '$3=="D"{print $1, $2, $3}' "$s" 2>/dev/null
++		done
++		echo "--- logread tail ---"; logread 2>/dev/null | tail -n 200
++		echo "--- dmesg tail ---"; dmesg 2>/dev/null | tail -n 100
++	} > "$log" 2>/dev/null
++
++	local ports="" lan_ip="" broken=""
++	[ -d /sys/class/net/br-lan/brif ] && \
++		ports="$(ls /sys/class/net/br-lan/brif 2>/dev/null)"
++	lan_ip="$(ip -4 addr show dev br-lan 2>/dev/null | \
++		sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n 1)"
++	[ -n "$ports" ] || broken="br-lan missing/portless"
++	[ -n "$lan_ip" ] || broken="${broken:+$broken; }br-lan has no IPv4"
++
++	if [ -n "$broken" ]; then
++		logger -t f7005-net-guard "LAN broken ($broken); repairing network config"
++		echo "REPAIR: $broken" >> "$log"
++		local sec="" s name lan_ports=""
++		for s in $(uci -q show network 2>/dev/null | \
++			sed -n 's/^\(network\.[^.=]*\)=device$/\1/p'); do
++			name="$(uci -q get "$s.name")"
++			[ "$name" = "br-lan" ] && sec="$s"
++		done
++		if [ -z "$sec" ]; then
++			sec="network.$(uci -q add network device)"
++			uci -q set "$sec.name=br-lan"
++			uci -q set "$sec.type=bridge"
++		fi
++		# Bridge ports from board.json (lan1..lan3 on this board; the
++		# WAN-dial port stays out because board.json lists it as wan
++		# only when so labelled, and preserved config wins below).
++		if [ -f /etc/board.json ] && command -v jq >/dev/null 2>&1; then
++			lan_ports="$(jq -r '.network.lan.ports[]? // empty' \
++				/etc/board.json 2>/dev/null | tr '\n' ' ')"
++		fi
++		[ -n "$lan_ports" ] || lan_ports="lan1 lan2 lan3"
++		if [ -z "$(uci -q get "$sec.ports")" ]; then
++			# Never steal the preserved WAN-dial port (lan4 PPPoE).
++			local wan_dev="$(uci -q get network.wan.device)"
++			uci -q delete "$sec.ports" 2>/dev/null
++			for p in $lan_ports; do
++				[ "$p" = "$wan_dev" ] && continue
++				uci -q add_list "$sec.ports=$p"
++			done
++		fi
++		uci -q set network.lan.device=br-lan
++		uci -q set network.lan.proto=static
++		[ -n "$(uci -q get network.lan.ipaddr)" ] || \
++			uci -q set network.lan.ipaddr=192.168.31.1
++		[ -n "$(uci -q get network.lan.netmask)" ] || \
++			uci -q set network.lan.netmask=255.255.255.0
++		uci -q commit network
++		/etc/init.d/network restart >/dev/null 2>&1
++		sleep 3
++		/etc/init.d/dnsmasq restart >/dev/null 2>&1
++		logger -t f7005-net-guard "repair done; br-lan ports=$(ls /sys/class/net/br-lan/brif 2>/dev/null | tr '\n' ' ')"
++		return 0
++	fi
++
++	if ! pidof dnsmasq >/dev/null 2>&1; then
++		logger -t f7005-net-guard "dnsmasq down with LAN up; restarting dnsmasq"
++		echo "REPAIR: dnsmasq down" >> "$log"
++		/etc/init.d/dnsmasq restart >/dev/null 2>&1
++	fi
++	return 0
++}
+diff --git a/target/linux/zte/zx279133/base-files/etc/init.d/zx279133-wan-ports b/target/linux/zte/zx279133/base-files/etc/init.d/zx279133-wan-ports
+index 05e6cec7..654672f0 100755
+--- a/target/linux/zte/zx279133/base-files/etc/init.d/zx279133-wan-ports
++++ b/target/linux/zte/zx279133/base-files/etc/init.d/zx279133-wan-ports
+@@ -5,11 +5,18 @@ START=18
+ USE_PROCD=1
+ 
+ start_service() {
+-	/usr/libexec/zx279133-wan-ports
++	# START=18 runs synchronously before network (20)/dnsmasq (19):
++	# never let a hung topology sync block LAN/DHCP bring-up.
++	if command -v timeout >/dev/null 2>&1; then
++		timeout 15 /usr/libexec/zx279133-wan-ports || \
++			logger -t zx279133-wan-ports "topology sync failed/timed out (rc=$?)"
++	else
++		/usr/libexec/zx279133-wan-ports
++	fi
+ }
+ 
+ reload_service() {
+-	/usr/libexec/zx279133-wan-ports
++	start_service
+ }
+ 
+ service_triggers() {
+diff --git a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
+index 9c5861b4..90ce1ddc 100644
+--- a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
++++ b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
+@@ -181,7 +181,7 @@ impl TopologyFs for RealTopologyFs {
+         }
+         let obj = format!("network.interface.{net_name}");
+         let output = Command::new(ubus)
+-            .args(["call", &obj, "status"])
++            .args(["-t", "5", "call", &obj, "status"])
+             .output()
+             .ok()?;
+         if !output.status.success() {
