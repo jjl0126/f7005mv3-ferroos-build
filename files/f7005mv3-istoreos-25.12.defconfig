@@ -18,7 +18,8 @@ CONFIG_GNUTLS_PSK=y
 CONFIG_KERNEL_ZRAM_BACKEND_LZ4=y
 CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y
 # CONFIG_KERNEL_ZRAM_DEF_COMP_LZORLE is not set
-CONFIG_KERNEL_ZRAM_DEF_COMP_ZSTD=y
+# CONFIG_KERNEL_ZRAM_DEF_COMP_ZSTD is not set
+CONFIG_KERNEL_ZRAM_DEF_COMP_LZ4=y
 # CONFIG_PACKAGE_airoha-en8811h-firmware is not set
 # CONFIG_PACKAGE_ath9k-htc-firmware is not set
 # CONFIG_PACKAGE_avahi-dbus-daemon is not set
@@ -463,6 +464,8 @@ CONFIG_KERNEL_XDP_SOCKETS=y
 CONFIG_KERNEL_DEBUG_INFO=y
 # CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
 CONFIG_KERNEL_DEBUG_INFO_BTF=y
+# CONFIG_KERNEL_DEBUG_INFO_BTF_MODULES is not set
+CONFIG_KERNEL_KALLSYMS=y
 CONFIG_KERNEL_KPROBES=y
 CONFIG_KERNEL_KPROBE_EVENTS=y
 CONFIG_KERNEL_BPF_EVENTS=y
@@ -582,11 +585,11 @@ CONFIG_PACKAGE_iptables-mod-conntrack-extra=m
 CONFIG_PACKAGE_iptables-mod-ipopt=m
 CONFIG_PACKAGE_iptables-mod-filter=m
 
-# --- FerroOS 4.0 Release Version Metadata ---
+# --- FerroOS 4.5 Release Version Metadata (F7005MV3 adaptation v4.3.4) ---
 CONFIG_IMAGEOPT=y
 CONFIG_VERSIONOPT=y
 CONFIG_VERSION_DIST="FerroOS"
-CONFIG_VERSION_CODE="FerroOS-4.3.4"
+CONFIG_VERSION_CODE="FerroOS-4.5.4"
 CONFIG_VERSION_REPO="https://mirrors.ustc.edu.cn/openwrt/releases/25.12.6"
 CONFIG_VERSION_HOME_URL="https://github.com/Heroicus/ZWRT-G100S-17N3"
 CONFIG_VERSION_BUG_URL="https://github.com/Heroicus/ZWRT-G100S-17N3/issues"
@@ -632,7 +635,7 @@ CONFIG_TARGET_INITRAMFS_COMPRESSION_XZ=y
 # CONFIG_PACKAGE_libiwinfo is not set
 # CONFIG_PACKAGE_zte-wifi7-runtime is not set
 
-# v4.3 ZMesh controller stack (replaces zte-meshd); no local Wi-Fi/FTTR
+# ZMesh controller stack (replaces zte-meshd); no local Wi-Fi/FTTR
 CONFIG_PACKAGE_zmeshd=y
 CONFIG_PACKAGE_zmeshd-ir=y
 CONFIG_PACKAGE_zmesh-ctl=y
@@ -642,7 +645,7 @@ CONFIG_PACKAGE_prplmesh-helper=y
 # CONFIG_PACKAGE_zte-meshd is not set
 # CONFIG_PACKAGE_kmod-mt7996e is not set
 
-# --- F7005MV3 v4.3.4 slimming: heavy/low-frequency suites are store-on-demand ---
+# --- F7005MV3 slimming (v4.3.4 adaptation): heavy/low-frequency suites are store-on-demand ---
 # (strongswan/ferro-ipsec-gw, davfs2/cifsmount/ksmbd/wsdd2/avahi+dbus,
 #  smartmontools, mdadm/parted/btrfs/e2fs, shadow, bash/coreutils, ttyd,
 #  zte-iptv-*, iwinfo are unset above; Mesh/zmeshd/prplmesh, store, port

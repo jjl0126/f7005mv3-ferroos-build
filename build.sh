@@ -3,7 +3,7 @@ set -euo pipefail
 
 export PYTHONDONTWRITEBYTECODE=1
 UPSTREAM_REPO=https://github.com/Heroicus/ZWRT-G100S-17N3.git
-UPSTREAM_COMMIT=28f14ae9bd97b853b0bee7dbd86e2c48766d7a92
+UPSTREAM_COMMIT=34c24dd997b4ddca95d5a3768dfc819e4667983a
 BUILD_REPO_DIR="$PWD"
 exec > >(tee -a "$BUILD_REPO_DIR/build-full.log") 2>&1
 on_exit() {
@@ -135,7 +135,7 @@ grep -Fxq 'CONFIG_PACKAGE_kmod-fs-ntfs3=y' .config
 grep -Fxq 'CONFIG_PACKAGE_kmod-fs-exfat=y' .config
 grep -Fxq 'CONFIG_PACKAGE_kmod-fs-vfat=y' .config
 ! grep -Eq '^CONFIG_PACKAGE_(kmod-zte-zx279201|zte-miniolt|zte-fttrd|kmod-mt7996e|zte-wifi7-runtime|luci-app-zte-fttr|zte-meshd|zmesh-agent)=[ym]$' .config
-# v4.3.4 slimming gate: heavy/low-frequency suites must not be pulled back
+# F7005MV3 slimming gate (v4.3.4 adaptation, on FerroOS v4.5 upstream): heavy/low-frequency suites must not be pulled back
 # in as dependencies (they are store-on-demand). tcpdump is exempt: the
 # prplmesh-helper Mesh dependency requires it.
 ! grep -Eq '^CONFIG_PACKAGE_(strongswan|strongswan-charon|strongswan-swanctl|strongswan-mod-[a-z0-9-]+|ferro-ipsec-gw|davfs2|cifsmount|ksmbd-server|wsdd2|avahi-dbus-daemon|dbus|smartmontools|smartmontools-drivedb|smartd|mdadm|parted|btrfs-progs|e2fsprogs|shadow|shadow-[a-z-]+|bash|coreutils|coreutils-stty|ttyd|zte-iptv-runtime|zte-iptv-msd|zte-iptv-omcproxy|iwinfo|libiwinfo)=[ym]$' .config
@@ -186,7 +186,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
   gh release create "$tag" out-f7005mv3/* \
     --repo "$GITHUB_REPOSITORY" \
     --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
-    --notes "ZTE F7005MV3 only, FerroOS v4.3.4, no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd). Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+    --notes "ZTE F7005MV3 only, FerroOS v4.5.4 (upstream FerroOS v4.5 seq450 + F7005MV3 v4.3.4 adaptation), no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd + prplMesh controller-only). ZX279133 direct-GE driver-name WAN eligibility fixed (zx279133-ge), no DNAT flowtable bypass: hardware offload and port forwarding together. Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
 else
   echo "Local build done. Firmware in: $BUILD_REPO_DIR/out-f7005mv3"
   ls -l out-f7005mv3

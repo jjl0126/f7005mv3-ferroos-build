@@ -101,14 +101,15 @@ if [ -f /etc/config/upnpd ]; then
 	fi
 fi
 
-# 192 MiB zstd ZRAM headroom on 512 MiB RAM, only when unset.
+# 192 MiB ZRAM headroom on 512 MiB RAM, only when unset (lz4 per
+# upstream v4.4/v4.5 kernel memory phase-1; existing choice is kept).
 if [ -x /etc/init.d/zram ]; then
 	[ -z "$(uci -q get system.@system[0].zram_enabled)" ] && \
 		uci -q set system.@system[0].zram_enabled='1'
 	[ -z "$(uci -q get system.@system[0].zram_size_mb)" ] && \
 		uci -q set system.@system[0].zram_size_mb='192'
 	[ -z "$(uci -q get system.@system[0].zram_comp_algo)" ] && \
-		uci -q set system.@system[0].zram_comp_algo='zstd'
+		uci -q set system.@system[0].zram_comp_algo='lz4'
 	uci -q commit system
 fi
 
