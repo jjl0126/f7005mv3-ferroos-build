@@ -3,7 +3,7 @@ set -euo pipefail
 
 export PYTHONDONTWRITEBYTECODE=1
 UPSTREAM_REPO=https://github.com/Heroicus/ZWRT-G100S-17N3.git
-UPSTREAM_COMMIT=bc6e43cbe5b55f13e63ab4ab704183fb2c997826
+UPSTREAM_COMMIT=c91fbe0df4f093b59b781efee909addd94e8c446
 BUILD_REPO_DIR="$PWD"
 exec > >(tee -a "$BUILD_REPO_DIR/build-full.log") 2>&1
 on_exit() {
@@ -173,9 +173,16 @@ grep -q '^kmod-usb-storage ' out-f7005mv3/F7005MV3-FerroOS.manifest
 # Version/asset gate: ASSET_VERSION must bump with every release or the
 # browser keeps serving cached JS from the previous version (v4.6.1.3
 # shipped new code but UI still showed 4.6.1.1 from cache).
-grep -q '^ferro-web - 4.6.1.4' out-f7005mv3/F7005MV3-FerroOS.manifest
-grep -rq '4\.6\.1\.4' src/build_dir/target-*/root-*/www/ferro/index.html
-! grep -rq 'v=4\.6\.1\.1' src/build_dir/target-*/root-*/www/ferro/index.html
+grep -q '^ferro-web - 4.6.3.1' out-f7005mv3/F7005MV3-FerroOS.manifest
+grep -rq '4\.6\.3\.1' src/build_dir/target-*/root-*/www/ferro/index.html
+! grep -rq 'v=4\.6\.1\.' src/build_dir/target-*/root-*/www/ferro/index.html
+# F7005MV3 rootfs gates: direct-GE module file, net-guard, no local Wi-Fi
+# daemon (hostapd must not be pulled back in by upstream changes).
+ls src/build_dir/target-*/root-*/lib/modules/*/zx279133-ge.ko
+ls src/build_dir/target-*/root-*/etc/init.d/f7005-net-guard
+ls src/build_dir/target-*/root-*/etc/uci-defaults/95-f7005mv3-defaults
+! grep -q '^hostapd' out-f7005mv3/F7005MV3-FerroOS.manifest
+! grep -q '^wpad' out-f7005mv3/F7005MV3-FerroOS.manifest
 (cd out-f7005mv3 && sha256sum F7005MV3-FerroOS-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 if grep -rqa 'PRIVATE KEY' out-f7005mv3; then echo 'private key leaked'; exit 1; fi
 ls -l out-f7005mv3
@@ -199,7 +206,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
   gh release create "$tag" out-f7005mv3/* \
     --repo "$GITHUB_REPOSITORY" \
     --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
-    --notes "ZTE F7005MV3 only, FerroOS v4.6.1.4 (upstream FerroOS v4.6.1 seq461 + F7005MV3 adaptation, zte_acd multi-SSID sync default on), no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd + prplMesh controller-only). ZX279133 direct-GE driver-name WAN eligibility fixed (zx279133-ge), no DNAT flowtable bypass: hardware offload and port forwarding together. Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+    --notes "ZTE F7005MV3 only, FerroOS v4.6.3.1 (upstream FerroOS v4.6.3 seq463 + F7005MV3 adaptation, zte_acd multi-SSID sync default on), no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd + prplMesh controller-only). Upstream v4.6.2 native-UCI cutover (zwrt-txcfg removed) and v4.6.3 firewall4 r5 / first-load CPU spike fix / user-package upgrade restore included; Mesh BSS band mapping keeps both upstream radio map and F7005MV3 band map. ZX279133 direct-GE driver-name WAN eligibility fixed (zx279133-ge), no DNAT flowtable bypass: hardware offload and port forwarding together. Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
 else
   echo "Local build done. Firmware in: $BUILD_REPO_DIR/out-f7005mv3"
   ls -l out-f7005mv3

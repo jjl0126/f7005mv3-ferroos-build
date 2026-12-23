@@ -86,10 +86,10 @@ index faea4130..83d73270 100644
  	is_placeholder_ssid "$s" && return 1
  	if [ -n "$s5" ] && is_placeholder_ssid "$s5"; then
 diff --git a/package/fxfall/zmesh/zmesh/include/zmesh_ir.h b/package/fxfall/zmesh/zmesh/include/zmesh_ir.h
-index fda16e07..25e15098 100644
+index e52f5927..6a7e46e6 100644
 --- a/package/fxfall/zmesh/zmesh/include/zmesh_ir.h
 +++ b/package/fxfall/zmesh/zmesh/include/zmesh_ir.h
-@@ -249,6 +249,15 @@ struct zmesh_intent_ir {
+@@ -251,6 +251,15 @@ struct zmesh_intent_ir {
  	char     ssid_5gh[33];
  	char     passphrase_5gh[65];
  	uint8_t  akm_mask_5gh;
@@ -106,10 +106,23 @@ index fda16e07..25e15098 100644
  
  struct zmesh_roam_req_ir {
 diff --git a/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c b/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
-index 5161b27f..4a63c940 100644
+index 992d04a7..45d0a9a4 100644
 --- a/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
 +++ b/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
-@@ -693,6 +693,17 @@ static uint32_t compute_non_tp_cfg_sig(const struct zmeshd_state *st)
+@@ -234,6 +234,12 @@ struct zmeshd_state {
+ 	uint8_t                    node_bss[ZMESH_MAX_NODES][ZMESH_MAX_VAPS][6];
+ 	uint8_t                    node_bss_radio[ZMESH_MAX_NODES][ZMESH_MAX_VAPS];
+ 	uint8_t                    node_bss_cnt[ZMESH_MAX_NODES];
++	/* Band per node_bss entry (0=2.4G,1=5G,2=6G,-1=unknown): a radio
++	 * carries several BSSs (main/guest/IoT/backhaul) and radios[].bssid
++	 * only holds the first, so client band lookup needs every BSS.
++	 * Kept alongside upstream node_bss_radio: ZTE child nodes may list
++	 * BSSs whose RUID does not match any upserted radio. */
++	int8_t                     node_bss_band[ZMESH_MAX_NODES][ZMESH_MAX_VAPS];
+ 	uint8_t                    node_if_macs[ZMESH_MAX_NODES][8][6];
+ 	uint8_t                    node_if_mac_cnt[ZMESH_MAX_NODES];
+ 	uint64_t                   node_cap_query_ms[ZMESH_MAX_NODES];
+@@ -699,6 +705,17 @@ static uint32_t compute_non_tp_cfg_sig(const struct zmeshd_state *st)
  	crc = nr_crc32_step(crc, &st->fh_cfg.zte_acd, sizeof(st->fh_cfg.zte_acd));
  	crc = nr_crc32_step(crc, &st->fh.wifi5_compat, sizeof(st->fh.wifi5_compat));
  	crc = nr_crc32_step(crc, &st->fh.beacon_int_ms, sizeof(st->fh.beacon_int_ms));
@@ -127,7 +140,7 @@ index 5161b27f..4a63c940 100644
  	crc = nr_crc32_step(crc, &st->fh.acl_cnt, sizeof(st->fh.acl_cnt));
  	crc = nr_crc32_step(crc, &st->fh.acl_cfg_cnt, sizeof(st->fh.acl_cfg_cnt));
  	for (i = 0U; i < st->fh.acl_cnt && i < ZMESH_HOST_ACL_MAX; ++i)
-@@ -868,10 +879,35 @@ static bool load_json_config_ex(struct zmeshd_state *st, const char *conf_path,
+@@ -874,10 +891,35 @@ static bool load_json_config_ex(struct zmeshd_state *st, const char *conf_path,
  		st->roam_cfg.fast_roam_offload = bv;
  	if (json_get_bool(buf, "wps_gate_1905", &bv))
  		st->wps_gate = bv;
@@ -164,9 +177,157 @@ index 5161b27f..4a63c940 100644
  	st->dp.fast_offload = st->roam_cfg.fast_roam_offload;
  	if (cfg_changed_out)
  		*cfg_changed_out = (compute_non_tp_cfg_sig(st) != sig_before);
-@@ -4574,6 +4610,13 @@ static void handle_rx_wsc_m1(struct zmeshd_state *st, const uint8_t src_mac[6],
+@@ -1090,6 +1132,8 @@ static void remove_node_at(struct zmeshd_state *st, size_t i)
+ 			rem * sizeof(st->node_bss[0]));
+ 		memmove(&st->node_bss_radio[i], &st->node_bss_radio[i + 1U],
+ 			rem * sizeof(st->node_bss_radio[0]));
++		memmove(&st->node_bss_band[i], &st->node_bss_band[i + 1U],
++			rem * sizeof(st->node_bss_band[0]));
+ 		memmove(&st->node_bss_cnt[i], &st->node_bss_cnt[i + 1U],
+ 			rem * sizeof(st->node_bss_cnt[0]));
+ 		memmove(&st->node_if_macs[i], &st->node_if_macs[i + 1U],
+@@ -1868,6 +1912,7 @@ static int upsert_node_idx(struct zmeshd_state *st,
+ 	st->node_client_cnt[st->node_count] = 0U;
+ 	st->node_bss_cnt[st->node_count] = 0U;
+ 	memset(st->node_bss_radio[st->node_count], 0xFF, sizeof(st->node_bss_radio[0]));
++	memset(st->node_bss_band[st->node_count], 0xFF, sizeof(st->node_bss_band[0]));
+ 	st->node_if_mac_cnt[st->node_count] = 0U;
+ 	st->node_cap_query_ms[st->node_count] = 0ULL;
+ 	st->node_cap_retries[st->node_count] = 0U;
+@@ -2154,6 +2199,7 @@ static struct zmesh_node_ir *host_find_or_add_node(void *host_ctx,
+ 	st->node_client_cnt[st->node_count] = 0U;
+ 	st->node_bss_cnt[st->node_count] = 0U;
+ 	memset(st->node_bss_radio[st->node_count], 0xFF, sizeof(st->node_bss_radio[0]));
++	memset(st->node_bss_band[st->node_count], 0xFF, sizeof(st->node_bss_band[0]));
+ 	st->node_if_mac_cnt[st->node_count] = 0U;
+ 	st->node_cap_query_ms[st->node_count] = 0ULL;
+ 	st->node_cap_retries[st->node_count] = 0U;
+@@ -4055,6 +4101,25 @@ static const char *resolve_band_for_bssid(const struct zmesh_node_ir *nd,
+ 	return "";
+ }
+ 
++static const char *resolve_band_for_bssid_st(const struct zmeshd_state *st,
++					     int idx, const uint8_t bssid[6])
++{
++	const char *bn;
++	uint8_t i;
++
++	if (!st || idx < 0 || (size_t)idx >= st->node_count || !bssid)
++		return "";
++	bn = resolve_band_for_bssid_idx(st, idx, bssid);
++	if (bn[0])
++		return bn;
++	for (i = 0U; i < st->node_bss_cnt[idx]; ++i) {
++		if (memcmp(st->node_bss[idx][i], bssid, 6U) == 0 &&
++		    st->node_bss_band[idx][i] >= 0)
++			return band_name((uint8_t)st->node_bss_band[idx][i]);
++	}
++	return "";
++}
++
+ static void refresh_node_client_bands(struct zmeshd_state *st, int idx)
+ {
+ 	uint8_t c;
+@@ -4066,7 +4131,7 @@ static void refresh_node_client_bands(struct zmeshd_state *st, int idx)
+ 		const char *bname;
+ 		if ((sta->source_mask & (ZMESH_CLI_SRC_OEM_WIFI | ZMESH_CLI_SRC_OEM_WIRED)) != 0U)
+ 			continue;
+-		bname = resolve_band_for_bssid_idx(st, idx, sta->info.bssid);
++		bname = resolve_band_for_bssid_st(st, idx, sta->info.bssid);
+ 		if (bname[0])
+ 			(void)snprintf(sta->info.band, sizeof(sta->info.band), "%s", bname);
+ 	}
+@@ -4103,7 +4168,8 @@ static void parse_assoc_clients_tlv(struct zmeshd_state *st, int idx,
+ 			uint16_t nsta = (uint16_t)(((uint16_t)t->val[pos + 6U] << 8) | t->val[pos + 7U]);
+ 			uint16_t si;
+ 			int ri = resolve_radio_idx_for_bssid(st, idx, bssid);
+-			const char *bname = (ri >= 0) ? band_name(nd->radios[ri].band) : "";
++			const char *bname = (ri >= 0) ? band_name(nd->radios[ri].band)
++						: resolve_band_for_bssid_st(st, idx, bssid);
+ 
+ 			if (ri >= 0 && ri < (int)ZMESH_MAX_RADIOS) {
+ 				uint32_t sum = (uint32_t)radio_stas[ri] + (uint32_t)nsta;
+@@ -4188,14 +4254,17 @@ static void note_node_bss(struct zmeshd_state *st, int idx,
+ 		for (ri = 0U; ri < t->val[0] && pos + 7U <= t->len; ++ri) {
+ 			const uint8_t *ruid = t->val + pos;
+ 			uint8_t mapped_radio = 0xFFU;
++			int8_t rband = -1;
+ 			uint8_t r;
+ 
++			/* Radios were upserted from this same CMDU before us */
+ 			for (r = 0U; r < nd->radio_count && r < ZMESH_MAX_RADIOS; ++r) {
+ 				if ((!zmesh_mac_is_zero(nd->radios[r].ruid) &&
+ 				     memcmp(nd->radios[r].ruid, ruid, 6U) == 0) ||
+ 				    (!zmesh_mac_is_zero(nd->radios[r].bssid) &&
+ 				     memcmp(nd->radios[r].bssid, ruid, 6U) == 0)) {
+ 					mapped_radio = r;
++					rband = (int8_t)nd->radios[r].band;
+ 					break;
+ 				}
+ 			}
+@@ -4205,6 +4274,7 @@ static void note_node_bss(struct zmeshd_state *st, int idx,
+ 				if (n < ZMESH_MAX_VAPS) {
+ 					memcpy(st->node_bss[idx][n], t->val + pos, 6U);
+ 					st->node_bss_radio[idx][n] = mapped_radio;
++					st->node_bss_band[idx][n] = rband;
+ 					n++;
+ 				} else {
+ 					whole = false;
+@@ -4213,8 +4283,23 @@ static void note_node_bss(struct zmeshd_state *st, int idx,
+ 			}
+ 		}
+ 	}
+-	if (seen)
++	if (seen) {
++		uint8_t c;
++
+ 		st->node_bss_cnt[idx] = whole ? n : 0U;
++		/* Backfill band for clients reported before the BSS map
++		 * was known (assoc TLV can precede the first topo resp). */
++		for (c = 0U; c < st->node_client_cnt[idx]; ++c) {
++			struct zmesh_client_ir *ci = &st->node_clients[idx][c].info;
++			const char *bn;
++
++			if (ci->band[0] || zmesh_mac_is_zero(ci->bssid))
++				continue;
++			bn = resolve_band_for_bssid_st(st, idx, ci->bssid);
++			if (bn[0])
++				(void)snprintf(ci->band, sizeof(ci->band), "%s", bn);
++		}
++	}
+ }
+ 
+ static bool node_has_bss(const struct zmeshd_state *st, int idx, const uint8_t bssid[6])
+@@ -4302,7 +4387,7 @@ static void parse_sta_link_metrics_tlvs(struct zmeshd_state *st, int idx,
+ 			if (!zmesh_1905_parse_sta_link_metrics(t->val, t->len, &cli))
+ 				continue;
+ 			hold_unlisted_bssid(st, idx, &cli);
+-			bname = resolve_band_for_bssid_idx(st, idx, cli.bssid);
++			bname = resolve_band_for_bssid_st(st, idx, cli.bssid);
+ 			if (bname[0])
+ 				(void)snprintf(cli.band, sizeof(cli.band), "%s", bname);
+ 			host_report_client(st, st->nodes[idx].al_mac, &cli);
+@@ -4320,7 +4405,7 @@ static void parse_sta_link_metrics_tlvs(struct zmeshd_state *st, int idx,
+ 			cli.rx_mbps = ulm;
+ 			cli.source_bit = ZMESH_CLI_SRC_1905_METRICS;
+ 			hold_unlisted_bssid(st, idx, &cli);
+-			bname = resolve_band_for_bssid_idx(st, idx, cli.bssid);
++			bname = resolve_band_for_bssid_st(st, idx, cli.bssid);
+ 			if (bname[0])
+ 				(void)snprintf(cli.band, sizeof(cli.band), "%s", bname);
+ 			host_report_client(st, st->nodes[idx].al_mac, &cli);
+@@ -4355,7 +4440,7 @@ static void handle_rx_topo_notification(struct zmeshd_state *st,
+ 		struct zmesh_client_ir cli;
+ 		int nidx = find_node_idx(st, nd->al_mac);
+ 		const char *bname = (nidx >= 0) ?
+-				    resolve_band_for_bssid_idx(st, nidx, cev.bssid) :
++				    resolve_band_for_bssid_st(st, nidx, cev.bssid) :
+ 				    resolve_band_for_bssid(nd, cev.bssid);
+ 
+ 		memset(&cli, 0, sizeof(cli));
+@@ -5142,6 +5227,13 @@ static void handle_rx_wsc_m1(struct zmeshd_state *st, const uint8_t src_mac[6],
  	st->rx_wnode.role = ZMESH_ROLE_AGENT;
- 	st->rx_wnode.backhaul = ZMESH_LINK_WIRED;
+ 	st->rx_wnode.backhaul = ZMESH_LINK_UNKNOWN;
  	st->rx_wnode.light_state = -1;
 +	/* Admitted WSC M1 (pairing window / enrolled / trusted port): the agent is
 +	 * being onboarded over 1905.1, so mark it managed. Without this, EasyMesh
@@ -178,7 +339,7 @@ index 5161b27f..4a63c940 100644
  	if (st->wsc_sess.peer_vendor[0])
  		(void)snprintf(st->rx_wnode.vendor, sizeof(st->rx_wnode.vendor), "%s",
  			       st->wsc_sess.peer_vendor);
-@@ -5535,12 +5578,35 @@ static void rpc_handle_nodes_adopt(struct zmeshd_state *st, const char *req,
+@@ -6245,12 +6337,35 @@ static void rpc_handle_nodes_adopt(struct zmeshd_state *st, const char *req,
  		act_ir.kind = ZMESH_ACT_ADOPT;
  		(void)zmeshd_ir_exec_action(&st->ir, &hapi, nd, &act_ir);
  
@@ -215,7 +376,7 @@ index 5161b27f..4a63c940 100644
  			       fmt_mac, ehost, eproto);
  		return;
  	}
-@@ -6263,6 +6329,8 @@ static struct zmeshd_state *zmeshd_state_alloc(void)
+@@ -6953,6 +7068,8 @@ static struct zmeshd_state *zmeshd_state_alloc(void)
  	st->intent.akm_mask = parse_encryption_akm("sae-mixed");
  	st->intent.channel_2g = 6U;
  	st->intent.channel_5g = 36U;
@@ -225,32 +386,36 @@ index 5161b27f..4a63c940 100644
  	st->intent.roam_11k = true;
  	st->intent.roam_11v = true;
 diff --git a/package/zte/ferro-web/Makefile b/package/zte/ferro-web/Makefile
-index 0f34101a..74aa9ec4 100644
+index 727dd86f..9b8b8ce8 100644
 --- a/package/zte/ferro-web/Makefile
 +++ b/package/zte/ferro-web/Makefile
 @@ -2,7 +2,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=ferro-web
--PKG_VERSION:=4.6.1
-+PKG_VERSION:=4.6.1.4
+-PKG_VERSION:=4.6.3
++PKG_VERSION:=4.6.3.1
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  PKG_FILE_DEPENDS:=$(CURDIR)/index.html $(CURDIR)/src $(CURDIR)/scripts $(CURDIR)/files
 diff --git a/package/zte/ferro-web/package.json b/package/zte/ferro-web/package.json
-index 0bb8f253..e329c0cd 100644
+index f2ab1951..25cadd33 100644
 --- a/package/zte/ferro-web/package.json
 +++ b/package/zte/ferro-web/package.json
-@@ -1,6 +1,6 @@
+@@ -1,9 +1,9 @@
  {
    "name": "ferro-web",
--  "version": "4.6.1",
-+  "version": "4.6.1.4",
+-  "version": "4.6.3",
++  "version": "4.6.3.1",
    "private": true,
    "type": "module",
-   "description": "FerroOS 4.6.1 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
+-  "description": "FerroOS 4.6.3 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
++  "description": "FerroOS 4.6.3.1 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
+   "scripts": {
+     "build": "node scripts/build.mjs",
+     "test": "node --test ../../../tests/ferroos/test_ferro_web.mjs"
 diff --git a/package/zte/ferro-web/scripts/build.mjs b/package/zte/ferro-web/scripts/build.mjs
-index 8a14afea..08389a80 100644
+index 8a14afea..891173e7 100644
 --- a/package/zte/ferro-web/scripts/build.mjs
 +++ b/package/zte/ferro-web/scripts/build.mjs
 @@ -9,6 +9,26 @@ import zlib from 'node:zlib';
@@ -262,7 +427,7 @@ index 8a14afea..08389a80 100644
 +// fresh assets after a firmware upgrade while versioned URLs can be cached
 +// immutably (ferro-apid serves HTML no-cache + versioned assets immutable).
 +// Override at build time with FERRO_ASSET_VERSION (e.g. a build number).
-+const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.4').replace(/[^A-Za-z0-9._-]/g, '');
++const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.3.1').replace(/[^A-Za-z0-9._-]/g, '');
 +
 +function stampAssetVersion(rel, text) {
 +  if (rel.endsWith('.html')) {
@@ -566,38 +731,38 @@ index fc6e390f..ea883aa8 100644
    { domain: 'services', domainTitle: '内网服务', route: 'services/tools', title: '网络工具箱 (Ping / 路由追踪 / 终端)', keywords: 'ping traceroute nslookup 诊断 终端 ttyd' },
    { domain: 'system', domainTitle: '系统设置', route: 'system/ota', title: '常规设置与固件在线升级 (OTA)', keywords: '常规 主机名 时区 固件 升级 ota 刷机' },
 diff --git a/package/zte/ferro-web/src/shell/app-shell.js b/package/zte/ferro-web/src/shell/app-shell.js
-index d2a01381..492966f6 100644
+index e4a9923c..c6da2e1e 100644
 --- a/package/zte/ferro-web/src/shell/app-shell.js
 +++ b/package/zte/ferro-web/src/shell/app-shell.js
-@@ -486,7 +486,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+@@ -501,7 +501,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
        sbModelEl.textContent = board.model;
      }
      if (sbUptimeEl) {
--      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1';
-+      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.4';
+-      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.3';
++      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.3.1';
        if (sbUptimeEl.textContent !== upTxt) sbUptimeEl.textContent = upTxt;
      }
    }
-@@ -515,7 +515,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+@@ -530,7 +530,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
        { class: 'sb-brand' },
        renderBrandLogoSvg(),
        h('strong', null, 'FerroOS'),
--      h('span', { class: 'sb-ver' }, '4.6.1')
-+      h('span', { class: 'sb-ver' }, '4.6.1.4')
+-      h('span', { class: 'sb-ver' }, '4.6.3')
++      h('span', { class: 'sb-ver' }, '4.6.3.1')
      );
  
      const groups = [
-@@ -593,7 +593,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+@@ -608,7 +608,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
      }
  
      sbModelEl = h('b', null, board.model);
--    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1');
-+    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.4');
+-    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.3');
++    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.3.1');
      const deviceCard = h(
        'div',
        { class: 'sb-device-wrap' },
 diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
-index 97960d53..1fb73f71 100644
+index c28cb5d0..0004bb53 100644
 --- a/package/zte/ferro-web/src/views/clients/index.js
 +++ b/package/zte/ferro-web/src/views/clients/index.js
 @@ -21,7 +21,7 @@ import {
@@ -609,16 +774,13 @@ index 97960d53..1fb73f71 100644
  
  const RATE_PRESETS = [2, 5, 10, 20, 50, 100];
  const CONN_PRESETS = [100, 200, 500, 1000];
-@@ -50,15 +50,15 @@ const two = (a, b) => el('div', 0, el('div', 'switch-title', a), b ? el('div', '
- const col = (key, label, render, o) => ({ key, label, render, ...o });
- const setAlrt = (box, tone, t, m) => { clearEl(box); if (t || m) box.appendChild(alrt(tone, t, m)); };
- 
--const isWifi = (c) => c?.access_type === 'wifi' || c?.access === 'MLO' || Boolean(c?.mld_sta || c?.wifi_standard) || Number(c?.signal_dbm) < 0;
-+const isWifi = (c) => c?.access_type === 'wifi' || c?.access_type === 'wireless' || c?.access === 'MLO' || Boolean(c?.mld_sta) || /^Mesh\b/i.test(String(c?.wifi_standard || '')) || Number(c?.signal_dbm) < 0;
- const isMlo = (c) => Boolean(c?.mld_sta) || c?.access === 'MLO' || String(c?.wifi_standard || '').toUpperCase().includes('MLO');
- const isLim = (c) => (+c?.upload_bit_s || +c?.up_kbps || 0) > 0 || (+c?.download_bit_s || +c?.down_kbps || 0) > 0;
--const accLbl = (c) => (!isWifi(c) ? '有线网口' : c.wifi_standard || (isMlo(c) ? 'Wi-Fi 7 MLO' : 'Wi-Fi'));
-+const accLbl = (c) => (!isWifi(c) ? '有线网口' : c.wifi_standard || 'Mesh AP 无线');
+@@ -67,13 +67,13 @@ const accLbl = (c) => {
+   if (c.wifi_standard) return c.wifi_standard;
+   if (isMlo(c)) return 'Wi-Fi 7 MLO';
+   if (c.band) return c.via_mesh ? `Mesh ${c.band}` : `Wi-Fi ${c.band}`;
+-  return c.via_mesh ? 'Mesh Wi-Fi' : 'Wi-Fi';
++  return c.via_mesh ? 'Mesh AP 无线' : 'Wi-Fi';
+ };
  const findGrp = (gs, id, nm) => arr(gs).find((g) => (id && g.id === id) || (nm && (g.name === nm || g.id === nm)));
  const isBlkPol = (p) => p?.action_kind === 'block' || p?.mode === 'block' || /^ferro_blk_/i.test(String(p?.name || ''));
  const cliAct = (ctx, mac, body) => ctx.api.post(`/api/clients/${encodeURIComponent(lMac(mac))}/action`, body);
@@ -628,7 +790,7 @@ index 97960d53..1fb73f71 100644
  const cliDot = (c) => dot(c.blocked ? 'danger' : c.online === false ? '' : 'ok');
  const isMg = (c) => Boolean(c.blocked || isLim(c) || c.conn_limit_rule || c.schedule_count > 0);
  const badGrpSc = (x) => Boolean((x.group_id || x.group_name) && x.target_mac === 'all' && !arr(x.target_macs).length);
-@@ -133,7 +133,7 @@ function mergeClients(raws, lims, notes, groups, conns, scheds) {
+@@ -148,7 +148,7 @@ function mergeClients(raws, lims, notes, groups, conns, scheds) {
      const cleanHost = dhcpHost || (nick && host === nick ? '' : host);
      const mine = sMac.get(mac) || [];
      return {
@@ -637,17 +799,17 @@ index 97960d53..1fb73f71 100644
        ...ratePair(lim || raw),
        hw_slot_index: lim ? lim.slot : (raw.hw_slot_index ?? null),
        limit_programmed: lim ? lim.programmed : null,
-@@ -812,7 +812,7 @@ export async function renderView(ctx, subRoute) {
-       if (s.loadErr) eHost.appendChild(el('div', 'alert alert-warn spread', el('div', 0, el('strong', 'alert-title', '加载失败'), el('div', 'alert-body', s.loadErr)), B('重试', 'btn-sm', reload)));
+@@ -836,7 +836,7 @@ export async function renderView(ctx, subRoute) {
+       const onSub = [off ? `总记录 ${all.length}（离线 ${off}）` : `共 ${all.length} 台`, blk ? `拉黑 ${blk}` : ''].filter(Boolean).join(' · ');
        putTiles([
-         ['在线终端', String(on), blk ? `共 ${all.length} 台 · 拉黑 ${blk}` : `共 ${all.length} 台`, 'ok'],
--        ['无线接入', String(wf), mlo ? `MLO ${mlo} 台` : 'Wi-Fi 7 / 6', 'info'],
-+        ['无线接入', String(wf), 'Mesh AP 无线终端', 'info'],
-         ['有线接入', String(wd), '2.5G / 千兆', 'neutral'],
+         ['在线终端', String(on), onSub, 'ok'],
+-        ['无线接入', String(wfOn), mlo ? `MLO ${mlo} 台` : wfAll > wfOn ? `含离线共 ${wfAll} 台` : 'Wi-Fi 7 / 6', 'info'],
++        ['无线接入', String(wfOn), wfAll > wfOn ? `Mesh AP 无线终端 · 含离线共 ${wfAll} 台` : 'Mesh AP 无线终端', 'info'],
+         ['有线接入', String(wdOn), wdAll > wdOn ? `含离线共 ${wdAll} 台` : '2.5G / 千兆', 'neutral'],
          ['硬件限速槽位', `${s.limitsUsed}/${s.limitsMax}`, s.limitsUsed ? `硬表 ${s.limitsProg} · 离线 ${s.limitsOff}` : 'ZX279133 令牌桶', s.limitsUsed >= 28 ? 'warn' : 'neutral'],
        ]);
 diff --git a/package/zte/ferro-web/src/views/lab/index.js b/package/zte/ferro-web/src/views/lab/index.js
-index a88a23c6..21a40b14 100644
+index a88a23c6..64000fce 100644
 --- a/package/zte/ferro-web/src/views/lab/index.js
 +++ b/package/zte/ferro-web/src/views/lab/index.js
 @@ -218,7 +218,11 @@ function buildHwDiag(ctx, st, act) {
@@ -672,7 +834,7 @@ index a88a23c6..21a40b14 100644
  
    const sTone = tTone(tSoc);
    root.appendChild(
-@@ -287,18 +291,17 @@ function buildHwDiag(ctx, st, act) {
+@@ -287,18 +291,26 @@ function buildHwDiag(ctx, st, act) {
      )
    );
  
@@ -684,14 +846,24 @@ index a88a23c6..21a40b14 100644
 +      D('spread', D('row', dot(agg.n ? 'ok' : 'muted'), h('strong', null, l)), h('span', { class: 'hint' }, agg.n ? `${agg.n} 台在线` : aggKnown ? '无终端' : '子节点未上报频段')),
 +      D('spread', S('mono hint', agg.sig !== null ? `平均信号 ${agg.sig} dBm` : '信号未上报'), DS(null, 'text-align:right', h('strong', { class: 'mono', style: `font-size:16px;color:${col}` }, agg.rate !== null ? `${Math.round(agg.rate)} Mbps` : '--'), D('hint mono', agg.rate !== null ? '最高协商速率' : '速率未上报')))
      );
++  // Child node reported clients but no band/signal/rate at all (stock
++  // EasyMesh agents may only send the associated-STA list): show the
++  // terminal list instead of two empty band rows.
++  const staList = wifiCnt && !aggKnown
++    ? D('stack', ...wifiClis.slice(0, 8).map((c) => D('spread soft-panel',
++        S('hint', c.display_name || c.hostname || c.mac || '未知设备'),
++        h('strong', { class: 'mono' }, [c.ip, c.signal_dbm != null ? `${c.signal_dbm} dBm` : ''].filter(Boolean).join(' · ') || '--'))),
++      wifiCnt > 8 ? S('hint', `另有 ${fi(wifiCnt - 8)} 台，见终端管理`) : null)
++    : null;
    const woeCard = renderCard(
 -    cHead('无线与 WOE', rb(deg.length ? 'danger' : woeOn ? 'ok' : 'muted', deg.length ? '异常' : woeOn ? 'WOE激活' : woeOn === false ? '关闭' : '--'), navB(ctx, 'wireless/radios', 'Wi-Fi →')),
-+    cHead('Mesh AP 终端', rb(wifiCnt ? 'ok' : 'muted', wifiCnt ? `${fi(wifiCnt)} 台在线` : '暂无终端'), navB(ctx, 'wireless/mesh', 'Mesh →')),
-     D('stack',
+-    D('stack',
 -      bRow('2.4 GHz', b24, 'var(--blue)'),
 -      bRow('5 GHz', b5, 'var(--green)'),
 -      D('spread soft-panel', S('hint', `在线无线终端 ${fi(wifiCnt)} 台${woeSta !== null && woeSta !== wifiCnt ? `·WOE ${fi(woeSta)}` : ''}`), h('strong', { class: 'mono' }, `总 ${woeTot >= 1e4 ? `${fi(woeTot)}(${fp(woeTot)})` : fp(woeTot)}`)),
 -      wl.peers ? D('hint mono', `MLO ${fi(wl.peers.mlo?.hw_free ?? 0)}·MLD单 ${fi(wl.peers.mld_single?.hw_free ?? 0)}·常规 ${fi(wl.peers.ordinary?.hw_free ?? 0)}`) : null
++    cHead('Mesh AP 终端', rb(wifiCnt ? 'ok' : 'muted', wifiCnt ? `${fi(wifiCnt)} 台在线` : '暂无终端'), navB(ctx, 'wireless/mesh', 'Mesh →')),
++    staList || D('stack',
 +      bRow('2.4 GHz', agg24, 'var(--blue)'),
 +      bRow('5 GHz', agg5, 'var(--green)'),
 +      D('spread soft-panel', S('hint', `在线无线终端 ${fi(wifiCnt)} 台${wifiCnt && aggKnown < wifiCnt ? `（${fi(wifiCnt - aggKnown)} 台频段未上报）` : ''}`), h('strong', { class: 'mono' }, '子节点 AP 提供 Wi-Fi'))
@@ -699,7 +871,7 @@ index a88a23c6..21a40b14 100644
    );
    root.appendChild(D('grid-2', woeCard, buildSecCard(ctx, sec, errs.find((e) => e.key === 'sec')?.message || '', diag?.sec_debugfs_present)));
 diff --git a/package/zte/ferro-web/src/views/overview/index.js b/package/zte/ferro-web/src/views/overview/index.js
-index bd8b5d69..50814fa8 100644
+index b26cc493..66b3fa50 100644
 --- a/package/zte/ferro-web/src/views/overview/index.js
 +++ b/package/zte/ferro-web/src/views/overview/index.js
 @@ -9,7 +9,7 @@ import {
@@ -720,14 +892,12 @@ index bd8b5d69..50814fa8 100644
  const FORK_W = 'M 0 50 C 42 50, 42 24, 96 24';
  const FORK_L = 'M 0 50 C 42 50, 42 76, 96 76';
  
-@@ -82,32 +82,17 @@ function thermalMeta(v) {
- function isWifiClient(c) {
-   if (!c) return false;
-   const s = String(c.access_type || c.kind || '').toLowerCase();
--  return s === 'wifi' || s === 'wireless' || c.access === 'MLO' || Boolean(c.mld_sta || c.wifi_standard)
--    || c.signal_dbm != null || /^(?:phy|wl|ra|wlan|ap|zte-mld)/i.test(String(c.interface || c.iface || ''));
-+  return s === 'wifi' || s === 'wireless' || c.access === 'MLO' || Boolean(c.mld_sta)
-+    || /^Mesh\b/i.test(String(c.wifi_standard || ''))
+@@ -87,31 +87,16 @@ function isWifiClient(c) {
+   if (s === 'wired' || conn === 'wired' || conn === 'mesh_eth' || iface === 'mesh-eth') return false;
+   return s === 'wifi' || s === 'wireless' || conn.startsWith('wifi') || /^mesh_(?:2g|5g|6g|wifi)$/.test(conn)
+     || /^mesh-(?:2(?:\.?4)?g?|5g|6g|wifi)$/.test(iface) || /^(?:phy|wl|ra|wlan|ap|zte-mld)/i.test(iface)
+-    || c.access === 'MLO' || Boolean(c.mld_sta || c.wifi_standard || c.band) || c.signal_dbm != null;
++    || c.access === 'MLO' || Boolean(c.mld_sta || c.wifi_standard || c.band)
 +    || (c.signal_dbm != null && Number(c.signal_dbm) < 0);
  }
  const isMloClient = (c) => Boolean(c?.mld_sta || c?.access === 'MLO' || /mlo/i.test(String(c?.wifi_standard || '')));
@@ -758,7 +928,7 @@ index bd8b5d69..50814fa8 100644
  }
  
  function extractSys(ov) {
-@@ -137,7 +122,7 @@ function extractSys(ov) {
+@@ -141,7 +126,7 @@ function extractSys(ov) {
      hwTot, hwF, ddrF: +(off.hw_flows ?? hwF), hwR: fmtHwOffloadRatio(hwF, hwTot),
      l2brPonBridges, l2brD13uArmed, l2brUnmappedRejects, offloadReceipt, l2Rejected, l2Active,
      zcU: +(off.zcam_used ?? npuTop.zcam_used ?? 0), zcC: +(off.zcam_capacity ?? npuTop.zcam_capacity ?? 5120) || 5120,
@@ -767,7 +937,7 @@ index bd8b5d69..50814fa8 100644
    };
  }
  
-@@ -172,7 +157,7 @@ function getLiveApps(ov) {
+@@ -176,7 +161,7 @@ function getLiveApps(ov) {
      const name = (String(it?.app_name || '').trim() || (sep > 0 ? full.slice(sep + 3) : full)).trim();
      if (!name) continue;
      const devices = (Array.isArray(it.devices) ? it.devices : []).filter((d) => d && typeof d === 'object').map((d) => ({
@@ -776,7 +946,7 @@ index bd8b5d69..50814fa8 100644
        ip: String(d.ip || '').trim(), mac: String(d.mac || '').trim(),
        liveBps: pos(d.live_bps), deltaBytes: pos(d.delta_bytes),
      })).filter((d) => d.name);
-@@ -204,12 +189,11 @@ function buildPorts(ctx, ov, fttr) {
+@@ -208,12 +193,11 @@ function buildPorts(ctx, ov, fttr) {
  
    const hasSfp = npu.sfp_combo === true, sfpOn = hasSfp && Boolean(npu.sfp_active), sfpIn = hasSfp && Boolean(npu.sfp_present);
    const sfpMode = String(npu.sfp_mode || 'eth');
@@ -791,7 +961,7 @@ index bd8b5d69..50814fa8 100644
    out.push({ ...ponR, name: 'pon', label: pi.short, up: ponUp, cap: ponCap, sub: ponUp ? (pi.online ? `${ponCap.split('/')[0]} · ${pi.stateTag}` : portSpeed({ ...ponR, up: true })) : '未接入' });
  
    if (hasFttr) {
-@@ -228,14 +212,19 @@ function buildPorts(ctx, ov, fttr) {
+@@ -232,14 +216,19 @@ function buildPorts(ctx, ov, fttr) {
      });
    }
  
@@ -813,7 +983,7 @@ index bd8b5d69..50814fa8 100644
    return out;
  }
  
-@@ -264,25 +253,24 @@ function openNodeModal(ctx, kind, ov) {
+@@ -268,25 +257,24 @@ function openNodeModal(ctx, kind, ov) {
      ]);
    } else if (kind === 'wifi') {
      const rf = (v) => (v === true ? '运行' : v === false ? '未运行' : '未采集');
@@ -844,7 +1014,7 @@ index bd8b5d69..50814fa8 100644
        ]));
    }
    ctx.store.openModal(title, body, modalFooter(ctx, ...links));
-@@ -361,20 +349,20 @@ function openAppModal(ctx, a) {
+@@ -365,20 +353,20 @@ function openAppModal(ctx, a) {
      modalHero(renderAppIconSvg(a.name, a.catId), a.name, `${a.catName} · ${a.deviceCount > 0 ? `${a.deviceCount} 台` : '本机网关'}${rate ? ` · ${rate}` : ''}`),
      list.length
        ? el('div', 'app-dev-list', ...list.map((d) => el('div', 'app-dev-row',
@@ -863,12 +1033,12 @@ index bd8b5d69..50814fa8 100644
    ctx.store.openModal(`设备 · ${n}`, el('div', 'stack',
      modalHero(renderDeviceIconSvg(n, w ? 'wifi' : 'wired', m), n, `${c.ip || '--'} · ${c.mac || '--'}`, renderBadge(c.blocked ? 'danger' : 'ok', c.blocked ? '已断网' : '在线')),
      kvDl([
--      ['接入', c.wifi_standard || (m ? 'Wi-Fi 7 MLO' : w ? '无线 Wi-Fi' : '有线网口')],
-+      ['接入', c.wifi_standard || (w ? 'Mesh AP 无线' : '有线网口')],
+-      ['接入', c.wifi_standard || (m ? 'Wi-Fi 7 MLO' : w ? (c.band ? `${c.via_mesh ? 'Mesh' : 'Wi-Fi'} ${c.band}` : c.via_mesh ? 'Mesh Wi-Fi' : '无线 Wi-Fi') : (c.via_mesh || String(c.connection || '').toLowerCase() === 'mesh_eth' ? 'Mesh 有线' : '有线网口'))],
++      ['接入', c.wifi_standard || (w ? (c.band ? `Mesh AP ${c.band}` : 'Mesh AP 无线') : (c.via_mesh || String(c.connection || '').toLowerCase() === 'mesh_eth' ? 'Mesh 有线' : '有线网口'))],
        ['信号', c.signal_dbm != null ? `${c.signal_dbm} dBm${c.snr != null ? ` (SNR ${c.snr})` : ''}` : w ? '已关联' : '有线直连', 1],
        ['速率', link, 1], ['连接 / 硬解', `${c.active_conns ?? 0} · 硬解 ${c.hw_offload_conns ?? 0}`, 1],
        ['限速', lim ? `↓${fmtBitRate(c.download_bit_s)} / ↑${fmtBitRate(c.upload_bit_s)}` : '未限速', 1],
-@@ -426,8 +414,8 @@ function createHeroCtrl(ctx, getOv) {
+@@ -430,8 +418,8 @@ function createHeroCtrl(ctx, getOv) {
  
      const [tone, ht, nextR, ctaT, ctaC] = !netUp
        ? ['danger', '外网未连接', 'wan/multiwan', '宽带设置 →', 'btn btn-sm btn-primary']
@@ -879,7 +1049,7 @@ index bd8b5d69..50814fa8 100644
      route = nextR; txt(cta, ctaT); cls(cta, ctaC);
      cls(bdg, `badge badge-${tone}`); cls(dot, `status-dot is-${tone}`); txt(lbl, ht);
  
-@@ -590,7 +578,7 @@ function createSiliconCtrl(ctx) {
+@@ -594,7 +582,7 @@ function createSiliconCtrl(ctx) {
  /* ── Tier 3: Physical Ports + Active Live Apps Wall ── */
  
  function createPortsCtrl(ctx, getOv) {
@@ -888,7 +1058,7 @@ index bd8b5d69..50814fa8 100644
    const card = renderCard(cardHead('物理端口', bdg, ghostNav(ctx, 'wan/interfaces', '管理接口 →')), grid);
    let key = '', map = new Map();
  
-@@ -725,8 +713,8 @@ function createClientsCtrl(ctx) {
+@@ -729,8 +717,8 @@ function createClientsCtrl(ctx) {
        {
          key: 'hostname', label: '设备',
          render: (c) => {
@@ -899,16 +1069,19 @@ index bd8b5d69..50814fa8 100644
              h('div', { style: 'min-width:0' },
                h('div', { class: 'row', style: 'gap:6px;font-weight:620' }, el('span', null, n), c.download_bit_s > 0 || c.upload_bit_s > 0 ? renderBadge('warn', '限速') : null, c.blocked ? renderBadge('danger', '断网') : null),
                h('div', { class: 'mono', style: 'font-size:11.5px;color:var(--muted)' }, c.mac || '--')));
-@@ -737,7 +725,7 @@ function createClientsCtrl(ctx) {
-         key: 'access_type', label: '接入',
+@@ -742,9 +730,8 @@ function createClientsCtrl(ctx) {
          render: (c) => {
            const s = String(c.wifi_standard || '');
--          return isMloClient(c) || s.includes('Wi-Fi 7') ? renderBadge('info', s || 'Wi-Fi 7 MLO') : s ? renderBadge('ok', s) : isWifiClient(c) ? renderBadge('ok', '无线 Wi-Fi') : renderBadge('muted', '有线网口');
-+          return s ? renderBadge('ok', s) : isWifiClient(c) ? renderBadge('ok', 'Mesh AP 无线') : renderBadge('muted', '有线网口');
+           const w = isWifiClient(c);
+-          return isMloClient(c) || s.includes('Wi-Fi 7') ? renderBadge('info', s || 'Wi-Fi 7 MLO')
+-            : s ? renderBadge('ok', s)
+-            : w ? renderBadge('ok', c.band ? `${c.via_mesh ? 'Mesh' : 'Wi-Fi'} ${c.band}` : c.via_mesh ? 'Mesh Wi-Fi' : '无线 Wi-Fi')
++          return s ? renderBadge('ok', s)
++            : w ? renderBadge('ok', c.band ? `Mesh AP ${c.band}` : 'Mesh AP 无线')
+             : renderBadge('muted', c.via_mesh || String(c.connection || '').toLowerCase() === 'mesh_eth' ? 'Mesh 有线' : '有线网口');
          },
        },
-       {
-@@ -843,17 +831,17 @@ function renderResourcesBody(ctx, ov) {
+@@ -853,17 +840,17 @@ function renderResourcesBody(ctx, ov) {
    const list = Array.isArray((m.npu.wifi || m.home.wifi)?.bands) ? (m.npu.wifi || m.home.wifi).bands : [];
    const cc = String(m.off.tcp_cc || ''), fc = m.off.fullcone_active;
    const bento = (t, r, ...ch) => el('div', 'res-bento', r ? el('div', 'spread', el('span', 'stat-label', t), r) : el('span', 'stat-label', t), ...ch);
@@ -929,15 +1102,19 @@ index bd8b5d69..50814fa8 100644
      el('div', 'grid-2 res-mid', cpuCard, memCard), engCard);
  }
  
-@@ -952,7 +940,7 @@ export async function renderView(ctx, subRoute) {
-         if (lastCl !== cl) { lastCl = cl; clients.update(cl); hero.update(curOv, cl); }
-       }).catch((e) => { if (alive()) clients.update(cl, String(e?.message || e || '加载失败')); });
-     }
--    ctx.api.get('/api/wireless/fttr').then((r) => {
-+    Promise.resolve(null).then((r) => {
-       if (alive() && r && typeof r === 'object') { fttr = cachedFttr = r; ports.update(curOv, fttr); }
-     }).catch(() => {});
-     subscribeLive(ctx, wrap, 'overview', (st, ch) => {
+@@ -958,12 +945,6 @@ export async function renderView(ctx, subRoute) {
+   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+     // Stagger secondary non-blocking probes so initial dashboard load never stacks
+     // radar pings + FTTR ubus + duplicate clients fetches on dual-core A53 routers.
+-    setTimeout(() => {
+-      if (!alive()) return;
+-      ctx.api.get('/api/wireless/fttr').then((r) => {
+-        if (alive() && r && typeof r === 'object') { fttr = cachedFttr = r; ports.update(curOv, fttr); }
+-      }).catch(() => {});
+-    }, 350);
+     setTimeout(() => {
+       if (!alive() || Array.isArray(ctx.store.getState().clients)) return;
+       ctx.api.get('/api/clients/list').then((r) => {
 diff --git a/package/zte/ferro-web/src/views/security/index.js b/package/zte/ferro-web/src/views/security/index.js
 index 7510960c..9eb82b5a 100644
 --- a/package/zte/ferro-web/src/views/security/index.js
@@ -1056,10 +1233,10 @@ index bc993f7d..bc90a048 100644
        dd.installed === false ? al('warn', '未安装 ddns-scripts', '请先在软件商店安装。') : null,
        tbl([
 diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
-index 85af081c..588da9fb 100644
+index 7d8fd6e4..6dd09fd6 100644
 --- a/package/zte/ferro-web/src/views/system/index.js
 +++ b/package/zte/ferro-web/src/views/system/index.js
-@@ -307,8 +307,8 @@ function mountProbe(ctx, host, getCard, { waitSec = 60, title, detail, prevBootI
+@@ -302,8 +302,8 @@ function mountProbe(ctx, host, getCard, { waitSec = 60, title, detail, prevBootI
        const rem = Math.max(0, waitSec - sec);
        fill.style.width = `${Math.min(98, Math.max(4, Math.round((sec / waitSec) * 100)))}%`;
        cdEl.textContent = rem > 0 ? `预计剩余 ${rem} 秒` : (seenDown ? '等待控制面恢复…' : '等待设备重启确认…');
@@ -1070,7 +1247,7 @@ index 85af081c..588da9fb 100644
      }, 1000);
    }
    return stop;
-@@ -367,7 +367,7 @@ function genCard(ctx, g, genErr, ota, reload) {
+@@ -362,7 +362,7 @@ function genCard(ctx, g, genErr, ota, reload) {
        swRow('NTP 时间同步', g.current_time_utc ? `UTC ${g.current_time_utc}` : '自动校时', ntpChk),
        fld('NTP 服务器', ntpIn, hint('多个地址用逗号或空格分隔')),
        h('div', { class: 'soft-panel spread', style: { gap: '10px' } },
@@ -1079,7 +1256,7 @@ index 85af081c..588da9fb 100644
          mkB('打开向导', 'btn-sm', () => ctx.store.navigate('system/setup'))
        )
      )
-@@ -532,15 +532,15 @@ function localFlashSec(ctx, ota, g) {
+@@ -527,15 +527,15 @@ function localFlashSec(ctx, ota, g) {
          if (stopP) stopP();
          ph = 'flashing';
          stopP = mountProbe(ctx, host, () => wrap, {
@@ -1098,6 +1275,15 @@ index 85af081c..588da9fb 100644
        eBox,
        kv([['固件', stg.filename || fName, MN_B], ['大小', fmtBytes(stg.size_bytes || tot), MN], ['SHA-256', stg.sha256 || '--', MN_S], ['策略', keep ? '保留配置' : '清除配置']])
      ), mFoot(ctx, go));
+@@ -738,7 +738,7 @@ async function otaTab(ctx, reload) {
+       items.push(A('warn', `更新异常${at ? `（${at}）` : ''}`, String(s.state_error || s.check_error || s.error || '在线升级异常')));
+     }
+     if (s.update_available && nv) {
+-      const gErr = nandRo ? 'NAND 只读守卫禁止刷写' : s.board_supported === false ? '机型不支持' : s.compat_matched === false ? '分区不兼容' : s.enough_ram === false ? (s.ram_message || '内存不足') : '';
++      const gErr = nandRo ? 'NAND 只读守卫禁止刷写' : s.board_supported === false ? 'F7005MV3 定制版无在线升级清单，请到 GitHub 发布页下载 sysupgrade.bin 用下方本地升级'  : s.compat_matched === false ? '分区不兼容' : s.enough_ram === false ? (s.ram_message || '内存不足') : '';
+       items.push(h('div', { class: 'ota-box ota-box-hi stack' },
+         h('div', { class: 'spread' }, h('strong', { style: { color: 'var(--accent)' } }, `发现新版本 ${fVer(nv)}${+s.download_size > 0 ? ` · ${fmtBytes(s.download_size)}` : ''}${at ? `（${at}）` : ''}`), B('info', `${vL} → ${fVer(nv)}`)),
+         s.release_notes || s.message ? h('div', { class: 'ota-notes' }, s.release_notes || s.message) : null,
 diff --git a/package/zte/ferro-web/src/views/system/setup.js b/package/zte/ferro-web/src/views/system/setup.js
 index a7f6bba8..9442ead6 100644
 --- a/package/zte/ferro-web/src/views/system/setup.js
@@ -1243,7 +1429,7 @@ index 30d131fe..36e7d789 100644
 +  return renderMeshTab(ctx);
  }
 diff --git a/package/zte/ferro-web/src/views/wireless/mesh.js b/package/zte/ferro-web/src/views/wireless/mesh.js
-index 294951a4..5f9b789f 100644
+index 4cb4c625..ddb0ab18 100644
 --- a/package/zte/ferro-web/src/views/wireless/mesh.js
 +++ b/package/zte/ferro-web/src/views/wireless/mesh.js
 @@ -10,8 +10,8 @@ import { UI_ICONS } from '../../lib/icons.js';
@@ -1266,7 +1452,7 @@ index 294951a4..5f9b789f 100644
    ['aimesh', 'ASUS AiMesh'], ['tplink_tpds', 'TP-Link TPDS'], ['zml2', 'ZMesh L2'], ['zmesh_ext', 'ZMesh 扩展'],
  ];
  const P_MAP = Object.fromEntries(PROTOS);
-@@ -180,7 +180,7 @@ function adoptDlg(ctx, item, cfg, ro, reload) {
+@@ -203,7 +203,7 @@ function adoptDlg(ctx, item, cfg, ro, reload) {
      if (uIn.value.trim()) body.username = uIn.value.trim();
      if (pIn.value) body.password = pIn.value;
      if (pt > 0 && pt <= 65535) body.port = Math.round(pt);
@@ -1275,7 +1461,7 @@ index 294951a4..5f9b789f 100644
    });
    ctx.store.openModal(
      item ? `纳管子节点 · ${item.name || item.model || item.ip || macOf(item)}` : '手动纳管设备',
-@@ -437,7 +437,7 @@ function svgTopo(ctx, topo, expSet, onToggle, d, arch, aCfg, ro, reload, cliErr,
+@@ -476,7 +476,7 @@ function svgTopo(ctx, topo, expSet, onToggle, d, arch, aCfg, ro, reload, cliErr,
    const leg = (col, l, ds) => h('span', { class: 'row hint', style: { gap: '5px' } }, h('i', { style: { width: '13px', borderTop: `2px ${ds ? 'dashed' : 'solid'} ${col}` } }), l);
    return cls('stack',
      h('div', { style: { width: '100%', overflowX: 'auto', borderRadius: '12px', border: '1px solid var(--line)', background: 'var(--soft)', padding: '4px 0' } }, svg),
@@ -1284,7 +1470,7 @@ index 294951a4..5f9b789f 100644
        cliErr ? h('span', { class: 'hint' }, `终端暂不可用（${cliErr}）`) : !kids.length ? h('span', { class: 'hint' }, '暂无子路由，网线直连或点击配对即可扩展。') : null)
    );
  }
-@@ -549,7 +549,17 @@ export async function renderMeshTab(ctx) {
+@@ -588,7 +588,17 @@ export async function renderMeshTab(ctx) {
      const ssid5I = inp({ disabled: ro, maxlength: 32, placeholder: '留空沿用主路由 5G SSID', value: String(d.ssid_5g || '') });
      const pass5I = pwIn(d.has_passphrase_5g ? '已保存，留空不改' : keepHint, ro);
      const blC = chk(d.blind_plug_wan, ro), oemC = chk(d.oem_direct_pair, ro), wpsC = chk(d.wps_gate_1905, ro);
@@ -1303,7 +1489,7 @@ index 294951a4..5f9b789f 100644
      const uUsrI = inp({ disabled: ro, placeholder: 'root', value: d.ubus_user || 'root' });
      const uPasI = pwIn(d.has_ubus_pass ? '已存，留空不改' : 'OpenWrt / QWRT 纳管密码', ro);
      const clrU = chk(false, ro || !d.has_ubus_pass);
-@@ -586,8 +596,7 @@ export async function renderMeshTab(ctx) {
+@@ -625,8 +635,7 @@ export async function renderMeshTab(ctx) {
        : null;
  
      const zOnly = cls('stack',
@@ -1313,7 +1499,7 @@ index 294951a4..5f9b789f 100644
        cls('grid-2', fld('OpenWrt / QWRT 纳管账号', uUsrI), fld('OpenWrt / QWRT 纳管密码', cls('stack', uPasI, d.has_ubus_pass ? h('label', { class: 'row hint' }, clrU, '清空已存纳管密码') : null))),
        protos.length ? row(6, h('span', { class: 'hint' }, '已加载协议：'), ...protos.map((p) => bdg(p.loaded !== false && p.enabled !== false ? 'info' : 'muted', `${p.label || p.name || P_MAP[p.id] || p.id}${p.rx_matched > 0 ? ` · ${p.rx_matched}` : ''}`))) : cls('hint', '协议模块在 Mesh 引擎运行后按需加载。')
      );
-@@ -618,7 +627,12 @@ export async function renderMeshTab(ctx) {
+@@ -657,7 +666,12 @@ export async function renderMeshTab(ctx) {
          const s2 = ssidI.value.trim(), s5 = ssid5I.value.trim(), badPw = (p) => p && (utf8Len(p) < 8 || utf8Len(p) > 63);
          if ((s2 && utf8Len(s2) > 32) || (!scC.checked && s5 && utf8Len(s5) > 32)) return ctx.store.toast('Wi-Fi 名称不能超过 32 字节', 'warn');
          if (badPw(passI.value) || (!scC.checked && badPw(pass5I.value))) return ctx.store.toast('Wi-Fi 密码需为 8–63 字节（留空保持不变）', 'warn');
@@ -1327,7 +1513,7 @@ index 294951a4..5f9b789f 100644
          if (passI.value) body.passphrase = passI.value;
          if (!scC.checked) {
            let effS5 = s5;
-@@ -638,7 +652,7 @@ export async function renderMeshTab(ctx) {
+@@ -677,7 +691,7 @@ export async function renderMeshTab(ctx) {
            if (pass5I.value) body.passphrase_5g = pass5I.value;
          }
          if (archS.value !== 'prplmesh') {
@@ -1336,7 +1522,7 @@ index 294951a4..5f9b789f 100644
            if (uPasI.value) body.ubus_pass = uPasI.value;
            else if (clrU.checked) body.clear_ubus_pass = true;
          }
-@@ -650,6 +664,10 @@ export async function renderMeshTab(ctx) {
+@@ -689,6 +703,10 @@ export async function renderMeshTab(ctx) {
        cls('grid-3', fld('组网引擎', archS), fld('节点角色', roleS), fld('回程策略', bhS)),
        swRow('双频合一 (Smart Connect)', '关闭后可独立配置 2.4G / 5G 同步网络', scC),
        wifiGrid,
@@ -1399,15 +1585,15 @@ index 018f8e26..7a3f3672 100644
            ),
            fdbChk ? renderSwitchRow('跨节点转发表清理', '终端切换节点后立即清理旧转发表项，避免短暂丢包', fdbChk) : null,
 diff --git a/package/zte/zte-core/Makefile b/package/zte/zte-core/Makefile
-index 079860bc..a3406b1c 100644
+index e743778f..a733f214 100644
 --- a/package/zte/zte-core/Makefile
 +++ b/package/zte/zte-core/Makefile
 @@ -2,7 +2,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=zte-core
--PKG_VERSION:=4.6.1
-+PKG_VERSION:=4.6.1.4
+-PKG_VERSION:=4.6.3
++PKG_VERSION:=4.6.3.1
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  
@@ -1534,6 +1720,36 @@ index 53d5c688..2df014c0 100755
  		/sys/bus/platform/drivers/zx279133-pon/*/net/*; do
  		[ -d "$p" ] && printf '%s\n' "${p##*/}"
  	done
+diff --git a/package/zte/zte-pon-tools/files/zte-pon-mac.init b/package/zte/zte-pon-tools/files/zte-pon-mac.init
+index 19b4dc53..bc6320c3 100755
+--- a/package/zte/zte-pon-tools/files/zte-pon-mac.init
++++ b/package/zte/zte-pon-tools/files/zte-pon-mac.init
+@@ -85,7 +85,11 @@ migrate_pon_override() {
+ 	fi
+ 	[ "$dirty" = 0 ] || uci -q commit pon || return 1
+ 	if [ -n "$clone" ] && [ -z "$cur$old" ]; then
+-		out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
++		if command -v timeout >/dev/null 2>&1; then
++			out="$(timeout 10 /usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
++		else
++			out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
++		fi
+ 	fi
+ 	return 0
+ }
+@@ -199,7 +203,11 @@ start() {
+ 	has_pon_hardware || return 0
+ 	[ -x /usr/sbin/zte-ponctl ] || return 0
+ 
+-	if out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)"; then
++	# START=15 is synchronous and before network (20): bound apply-mac
++	# so a hung PON/tag read can never block LAN/DHCP bring-up.
++	local _ponctl="/usr/sbin/zte-ponctl"
++	command -v timeout >/dev/null 2>&1 && _ponctl="timeout 10 $_ponctl"
++	if out="$($_ponctl apply-mac 2>&1)"; then
+ 		base_mac=""
+ 		pon_default=""
+ 		for tok in $out; do
 diff --git a/package/zte/zte-pon-tools/files/zte-pond.init b/package/zte/zte-pon-tools/files/zte-pond.init
 index e994d56d..bdfc2fa3 100755
 --- a/package/zte/zte-pon-tools/files/zte-pond.init
@@ -1593,10 +1809,10 @@ index 3d93e3cf..dccb56c4 100644
  	struct zte_factory_info fac;
  	struct zte_uci_cfg ucfg;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs b/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
-index 1d265f06..3b179ef7 100644
+index d3bce78f..f448b8e3 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
-@@ -1666,15 +1666,16 @@ pub fn handle_wan_multiwan(sysroot: Option<&Path>, board: &BoardCapabilities) ->
+@@ -1115,15 +1115,16 @@ pub fn handle_wan_multiwan(sysroot: Option<&Path>, board: &BoardCapabilities) ->
              let Some(name) = sec.name.as_deref() else {
                  continue;
              };
@@ -1620,7 +1836,7 @@ index 1d265f06..3b179ef7 100644
              {
                  continue;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-index adb046be..5fffe58c 100644
+index d3dec027..c3a5f6d7 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 @@ -42,6 +42,10 @@ pub(super) struct ClientEntry {
@@ -1634,7 +1850,7 @@ index adb046be..5fffe58c 100644
      note: String,
      groups: Vec<String>,
      pub(super) interface: String,
-@@ -301,6 +305,10 @@ fn new_client_entry(mac: String, ip: String, hostname: String, interface: String
+@@ -383,6 +387,10 @@ fn new_client_entry(mac: String, ip: String, hostname: String, interface: String
          ip,
          dhcp_hostname: hostname.clone(),
          hostname,
@@ -1645,7 +1861,7 @@ index adb046be..5fffe58c 100644
          note: String::new(),
          groups: Vec::new(),
          interface,
-@@ -325,6 +333,149 @@ fn new_client_entry(mac: String, ip: String, hostname: String, interface: String
+@@ -414,6 +422,149 @@ fn new_client_entry(mac: String, ip: String, hostname: String, interface: String
      }
  }
  
@@ -1795,9 +2011,9 @@ index adb046be..5fffe58c 100644
  pub(super) fn collect_clients(
      sysroot: Option<&Path>,
      tx_state_dir: &Path,
-@@ -565,6 +716,10 @@ pub(super) fn collect_clients(
-             // and never overwrite an existing local client's affiliation (`access_type`, `interface`,
-             // `online`, or radio telemetry) to `mesh-*`.
+@@ -671,6 +822,10 @@ pub(super) fn collect_clients(
+             // and never overwrite an existing local client's affiliation (`access_type`,
+             // `interface`, `online`, or radio telemetry) to `mesh-*`.
              if !rinfo.managed_node {
 +                // Discovered (not yet adopted) EasyMesh node: its 1905.1 associated-STA
 +                // list is still real wireless evidence. Classify existing clients as
@@ -1806,7 +2022,7 @@ index adb046be..5fffe58c 100644
                  if let Some(e) = by_mac.get_mut(&norm_mac) {
                      if e.ip.is_empty() && !rinfo.ip.is_empty() {
                          e.ip = rinfo.ip.clone();
-@@ -572,6 +727,17 @@ pub(super) fn collect_clients(
+@@ -678,6 +833,17 @@ pub(super) fn collect_clients(
                      if e.hostname.is_empty() && !rinfo.hostname.is_empty() {
                          e.hostname = rinfo.hostname.clone();
                      }
@@ -1824,7 +2040,7 @@ index adb046be..5fffe58c 100644
                  }
                  continue;
              }
-@@ -738,6 +904,10 @@ pub(super) fn collect_clients(
+@@ -893,6 +1059,10 @@ pub(super) fn collect_clients(
          }
      }
  
@@ -1835,7 +2051,7 @@ index adb046be..5fffe58c 100644
      (by_mac.into_values().collect(), any_source)
  }
  
-@@ -747,6 +917,10 @@ fn write_client_entry(w: &mut JsonWriter, c: &ClientEntry) {
+@@ -902,6 +1072,10 @@ fn write_client_entry(w: &mut JsonWriter, c: &ClientEntry) {
      w.kv_str("ip", &c.ip);
      w.kv_str("hostname", &c.hostname);
      w.kv_str("dhcp_hostname", &c.dhcp_hostname);
@@ -1846,7 +2062,7 @@ index adb046be..5fffe58c 100644
      w.kv_str("note", &c.note);
      w.kv_str("nickname", &c.note);
      w.key_arr("groups");
-@@ -2131,6 +2305,26 @@ pub fn handle_client_action(
+@@ -2306,6 +2480,26 @@ pub fn handle_client_action(
  
  #[cfg(test)]
  mod tests {
@@ -1874,7 +2090,7 @@ index adb046be..5fffe58c 100644
      use super::*;
  
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/mod.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/mod.rs
-index 62a51d65..276322a7 100644
+index eadd376b..650b534b 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/mod.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/mod.rs
 @@ -46,3 +46,6 @@ pub use system::{
@@ -1885,7 +2101,7 @@ index 62a51d65..276322a7 100644
 +// F7005MV3 health_guard (hw-offload health + public-IP guard)
 +pub(crate) use shared::{is_live_openwrt_for_tx, uci_commit_and_reload, uci_set};
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs
-index 917d9171..21063319 100644
+index 77ca28e0..1ed53cbe 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs
 @@ -300,6 +300,11 @@ pub fn handle_security_firewall_get(
@@ -1980,6 +2196,48 @@ index bfec0aaa..8ba2b066 100644
      let clean = sanitize_uci_val(val)?;
      let arg = format!("{key}={clean}");
      run_uci_cmd(&["set", &arg]).map(|_| ())
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
+index 389b5117..704c9efd 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
+@@ -138,15 +138,28 @@ fn spawn_detached_sysupgrade(
+     };
+     // STRICT ANTI-BRICK INVARIANT: NEVER pass `-F` / `--force` to sysupgrade!
+     // Clear the flash lock file only if sysupgrade exits without rebooting.
+-    let shell_cmd = if keep_config {
+-        format!(
+-            "sleep 2 && /sbin/sysupgrade \"$1\" 2>{OTA_FLASH_ERR_LOG_PATH}; rc=$?; rm -f \"$2\"; exit $rc"
+-        )
+-    } else {
+-        format!(
+-            "sleep 2 && /sbin/sysupgrade -n \"$1\" 2>{OTA_FLASH_ERR_LOG_PATH}; rc=$?; rm -f \"$2\"; exit $rc"
+-        )
+-    };
++    // Field failure (F7005MV3): local upgrade left the box half-dead
++    // (solid LED, no DHCP, both mgmt addresses dead) until boot flashing.
++    // stage2 kill_remaining() exits 1 if a D-state process (PON/NPU
++    // daemons) cannot be killed, after services are already deleted.
++    // Mitigate: gracefully stop PON/Mesh daemons first (bounded), log
++    // stdout+stderr, and bound sysupgrade itself: on timeout force a
++    // reboot instead of hanging forever with procd feeding the watchdog.
++    let n_flag = if keep_config { "" } else { "-n " };
++    let shell_cmd = format!(
++        "sleep 2; \
++         for s in zte-pond zmeshd prplmesh; do \
++           [ -x /etc/init.d/$s ] && timeout 10 /etc/init.d/$s stop >/dev/null 2>&1; \
++         done; sync; \
++         if command -v timeout >/dev/null 2>&1; then \
++           timeout -k 10 900 /sbin/sysupgrade {n_flag}\"$1\"; \
++         else \
++           /sbin/sysupgrade {n_flag}\"$1\"; \
++         fi >{OTA_FLASH_ERR_LOG_PATH} 2>&1; \
++         rc=$?; rm -f \"$2\"; \
++         [ $rc -eq 124 ] && {{ echo b >/proc/sysrq-trigger; reboot -f; }}; \
++         exit $rc"
++    );
+     let mut cmd = Command::new("sh");
+     cmd.args(["-c", &shell_cmd, "_", path_str, lock_str])
+         .env_remove("LD_PRELOAD")
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/health_guard.rs b/package/zte/zte-rs/crates/ferro-apid/src/health_guard.rs
 new file mode 100644
 index 00000000..01076798
@@ -2893,7 +3151,7 @@ index 00000000..01076798
 +    }
 +}
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/lib.rs b/package/zte/zte-rs/crates/ferro-apid/src/lib.rs
-index 13c483ea..38ac02bf 100644
+index 97c56f07..177de2d1 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/lib.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/lib.rs
 @@ -20,6 +20,7 @@ pub mod ddnsto;
@@ -2905,21 +3163,19 @@ index 13c483ea..38ac02bf 100644
  pub mod ikuai_ctrl;
  pub(crate) mod infra;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs
-index c97ab11b..cec7b833 100644
+index 8c48a588..442e8114 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs
-@@ -18,8 +18,8 @@ use super::cache::{
-     read_i32_file, read_line_trimmed, read_u64_file, CACHE_PON_HOME, TTL_PON_HOME_MS,
+@@ -23,7 +23,7 @@ use super::cache::{
  };
  use super::network::{
--    is_optical_bridge_active, latest_wan_rate_kbps, netdev_is_up, read_home_wan,
--    read_sfp_combo_state,
-+    is_optical_bridge_active, latest_wan_rate_kbps, netdev_is_up, parse_uci_wan_devices,
-+    read_home_wan, read_sfp_combo_state,
+     fetch_ip_neighbors, is_optical_bridge_active, latest_wan_rate_kbps, netdev_is_up,
+-    read_home_wan, read_sfp_combo_state, LiveNeighbor,
++    parse_uci_wan_devices, read_home_wan, read_sfp_combo_state, LiveNeighbor,
  };
  use super::pon::{read_pon_shm_and_touch, read_pon_shm_readonly};
  use super::system::{
-@@ -563,7 +563,13 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -567,7 +567,13 @@ fn build_pon_home_json_in_process() -> Option<String> {
          w.end_obj();
      }
  
@@ -2934,7 +3190,7 @@ index c97ab11b..cec7b833 100644
      w.key_arr("ports");
      if let Some(s) = snap.as_ref() {
          let count = (s.port_count as usize).min(ZTE_PON_SHM_MAX_PORTS);
-@@ -577,7 +583,10 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -581,7 +587,10 @@ fn build_pon_home_json_in_process() -> Option<String> {
                  || (links & ZTE_ZX201_PHY_VALID) != 0;
              w.begin_obj();
              w.kv_str("name", cstr_from_buf(&pt.name));
@@ -2946,7 +3202,7 @@ index c97ab11b..cec7b833 100644
              w.kv_bool("up", up_valid && pt.up != 0);
              w.kv_u64("speed", pt.speed_mbps.max(0) as u64);
              w.kv_str("duplex", cstr_from_buf(&pt.duplex));
-@@ -589,7 +598,7 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -593,7 +602,7 @@ fn build_pon_home_json_in_process() -> Option<String> {
          }
      } else {
          let names = ["pon", "lan1", "lan2", "lan3", "lan4", "lan5"];
@@ -2955,7 +3211,7 @@ index c97ab11b..cec7b833 100644
          for (name, cap) in names.iter().zip(caps.iter()) {
              let base = format!("/sys/class/net/{name}");
              if !Path::new(&base).exists() {
-@@ -607,6 +616,9 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -611,6 +620,9 @@ fn build_pon_home_json_in_process() -> Option<String> {
              let txb = read_u64_file(&format!("{base}/statistics/tx_bytes"), 0);
              w.begin_obj();
              w.kv_str("name", name);
@@ -2965,7 +3221,7 @@ index c97ab11b..cec7b833 100644
              w.kv_str("cap", cap);
              w.kv_bool("up", up);
              w.kv_u64("speed", spd);
-@@ -627,6 +639,37 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -631,6 +643,37 @@ fn build_pon_home_json_in_process() -> Option<String> {
      w.kv_str("device", &usb_dev);
      w.kv_str("mountpoint", &usb_mp);
      w.end_obj();
@@ -3001,8 +3257,8 @@ index c97ab11b..cec7b833 100644
 +    }
 +    w.end_arr();
  
-     // 12. Active LAN clients (ARP + DHCP leases + brfdb/debugfs Wi-Fi classification)
-     {
+     // 12. Unified LAN clients snapshot (DHCP leases + LAN ARP + conntrack + local nl80211/WOE
+     //     STAs + managed Mesh sub-node clients + IPv4/IPv6 neighbors), aligned 1:1 with
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/network.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw/network.rs
 index 83a57582..6d5b30d6 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/network.rs
@@ -3186,7 +3442,7 @@ index cefd5e0b..b3b90d60 100644
  
      if !stderr.trim().is_empty() {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/server.rs b/package/zte/zte-rs/crates/ferro-apid/src/server.rs
-index 4e84401b..f1c1e658 100644
+index 8c049cb3..2089f852 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/server.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/server.rs
 @@ -129,6 +129,10 @@ fn build_overview_payload_json(
@@ -3200,7 +3456,7 @@ index 4e84401b..f1c1e658 100644
          if let Some(hist_json) = crate::live_hw::export_wan_history_json(sysroot) {
              extras.push_str(",\"traffic_history\":");
              extras.push_str(&hist_json);
-@@ -419,6 +423,7 @@ pub struct ApidHandle {
+@@ -406,6 +410,7 @@ pub struct ApidHandle {
      accept_thread: Option<JoinHandle<()>>,
      tcp_accept_thread: Option<JoinHandle<()>>,
      sampler_thread: Option<JoinHandle<()>>,
@@ -3208,7 +3464,7 @@ index 4e84401b..f1c1e658 100644
  }
  
  impl ApidHandle {
-@@ -512,6 +517,9 @@ impl ApidHandle {
+@@ -499,6 +504,9 @@ impl ApidHandle {
              let _ = h.join();
          }
          crate::traffic_stats::flush_on_shutdown(self.shared.snapshots.sysroot());
@@ -3218,7 +3474,7 @@ index 4e84401b..f1c1e658 100644
          let _ = fs::remove_file(&self.socket_path);
      }
  }
-@@ -628,6 +636,21 @@ impl ApidServer {
+@@ -613,6 +621,21 @@ impl ApidServer {
              (None, None)
          };
  
@@ -3240,7 +3496,7 @@ index 4e84401b..f1c1e658 100644
          // 3. Anti-brick P1 #6: atomically publish `/run/ferro/control-plane.ready` after UDS bind
          // and worker threads are live, using the exact healthz JSON payload consumed by `zte-ota`.
          if let Some(parent) = ready_marker_path.parent() {
-@@ -659,10 +682,40 @@ impl ApidServer {
+@@ -642,10 +665,40 @@ impl ApidServer {
              accept_thread: Some(accept_thread),
              tcp_accept_thread,
              sampler_thread: Some(sampler_thread),
@@ -3281,7 +3537,7 @@ index 4e84401b..f1c1e658 100644
  fn run_unattended_blackbox_loop(shared: Arc<SharedState>) {
      let bb_paths = match shared.cfg.sysroot.as_deref() {
          Some(root) => UnattendedPaths::from_root(root),
-@@ -1230,6 +1283,7 @@ fn read_static_file_response(
+@@ -1241,6 +1294,7 @@ fn read_static_file_response(
      content_type: &'static str,
      is_html: bool,
      is_gzip: bool,
@@ -3289,7 +3545,7 @@ index 4e84401b..f1c1e658 100644
      req_id: &str,
  ) -> HttpResponse {
      let meta = match fs::metadata(canon_file) {
-@@ -1243,8 +1297,13 @@ fn read_static_file_response(
+@@ -1254,8 +1308,13 @@ fn read_static_file_response(
          Ok(b) => b,
          Err(_) => return HttpResponse::error_json(404, "NOT_FOUND", "resource not found", req_id),
      };
@@ -3303,7 +3559,7 @@ index 4e84401b..f1c1e658 100644
      } else {
          "public, max-age=300"
      };
-@@ -1353,7 +1412,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
+@@ -1364,7 +1423,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
                      );
                  }
                  if canon_gz.is_file() {
@@ -3319,7 +3575,7 @@ index 4e84401b..f1c1e658 100644
                  }
              }
          }
-@@ -1375,7 +1441,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
+@@ -1386,7 +1452,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
      if !canon.is_file() {
          return HttpResponse::error_json(404, "NOT_FOUND", "resource not found", req_id);
      }
@@ -3335,7 +3591,7 @@ index 4e84401b..f1c1e658 100644
  }
  
  /// Streaming wrapper around `ConnStream` that inspects only the HTTP request line
-@@ -2247,6 +2320,15 @@ fn dispatch_rest(
+@@ -2211,6 +2284,15 @@ fn dispatch_rest(
              handle_wan_multiwan_redial(req, sysroot, &shared.tx_state_dir, &board, req_id)
          }
          ("GET", "/api/wan/dial-log") => handle_wan_dial_log(req, sysroot, &board),
@@ -3513,7 +3769,7 @@ index 03a51318..552d9c18 100644
      pub(super) wifi_mlo_pending: Option<bool>,
      pub(super) wifi_mlo_can_enable: Option<bool>,
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs
-index 3a0f4e2d..ac9f98b1 100644
+index 22c89756..87e09527 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs
 @@ -3,6 +3,7 @@
@@ -3788,10 +4044,10 @@ index a403dc6f..f73feecf 100644
      if let Err(e) = run_uci(&["commit", "zmesh"]) {
          let _ = run_uci(&["revert", "zmesh"]);
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs
-index e35398eb..6ab0c266 100644
+index 384843fa..d35318e3 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs
-@@ -820,6 +820,17 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
+@@ -1067,6 +1067,17 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
      w.kv_str("ssid_5g_suffix", ssid_5g_suffix);
      w.kv_str("encryption_5g", encryption_5g);
      w.kv_bool("has_passphrase_5g", has_passphrase_5g);
@@ -3810,9 +4066,18 @@ index e35398eb..6ab0c266 100644
      w.kv_bool("has_ubus_pass", has_ubus_pass);
      w.kv_str("pair_mode", &pair_mode);
 diff --git a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
-index f5e516a0..9c5861b4 100644
+index f5e516a0..90ce1ddc 100644
 --- a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
 +++ b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
+@@ -181,7 +181,7 @@ impl TopologyFs for RealTopologyFs {
+         }
+         let obj = format!("network.interface.{net_name}");
+         let output = Command::new(ubus)
+-            .args(["call", &obj, "status"])
++            .args(["-t", "5", "call", &obj, "status"])
+             .output()
+             .ok()?;
+         if !output.status.success() {
 @@ -285,7 +285,7 @@ pub fn is_eligible_wan_port_with(fs_ops: &dyn TopologyFs, ifname: &str, is_dsa:
  
      if matches!(
@@ -3928,93 +4193,6 @@ index acd6c4f7..10729b33 100644
          ) {
              return UsbWanProbeReport {
                  status: UsbWanOffload::UnsupportedSmac0InUse,
-diff --git a/tools/g100s-17n3/prepare-luci-wireless.sh b/tools/g100s-17n3/prepare-luci-wireless.sh
-index a0b0c450..4457310a 100755
---- a/tools/g100s-17n3/prepare-luci-wireless.sh
-+++ b/tools/g100s-17n3/prepare-luci-wireless.sh
-@@ -8,8 +8,8 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
- patchfile="$repo/tools/g100s-17n3/luci-wireless-radio-edit.patch"
- target="${1:-$repo/feeds/luci/modules/luci-mod-network/htdocs/luci-static/resources/view/network/wireless.js}"
- 
--upstream_sha=6385cebb2b415257d05def51e890620d7e6b9f8b14071a374ed9dc2ed392c45f
--patched_sha=077cc201ecf37b67475b52c9e34108694355cbff70bfee8225a042fe8f4abfab
-+upstream_sha=f52bb32428ca12ed7268498143b64518d91c42709c940040166f9527a3174f57
-+patched_sha=700e90c01c3186c7cbaa74b37f5e05c0ccb8e72a1984d41492a4506048041edc
- 
- hash_file() {
- 	if command -v sha256sum >/dev/null 2>&1; then
-diff --git a/package/zte/zte-pon-tools/files/zte-pon-mac.init b/package/zte/zte-pon-tools/files/zte-pon-mac.init
-index 19b4dc53..bc6320c3 100755
---- a/package/zte/zte-pon-tools/files/zte-pon-mac.init
-+++ b/package/zte/zte-pon-tools/files/zte-pon-mac.init
-@@ -85,7 +85,11 @@ migrate_pon_override() {
- 	fi
- 	[ "$dirty" = 0 ] || uci -q commit pon || return 1
- 	if [ -n "$clone" ] && [ -z "$cur$old" ]; then
--		out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
-+		if command -v timeout >/dev/null 2>&1; then
-+			out="$(timeout 10 /usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
-+		else
-+			out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)" || return 1
-+		fi
- 	fi
- 	return 0
- }
-@@ -199,7 +203,11 @@ start() {
- 	has_pon_hardware || return 0
- 	[ -x /usr/sbin/zte-ponctl ] || return 0
- 
--	if out="$(/usr/sbin/zte-ponctl apply-mac 2>&1)"; then
-+	# START=15 is synchronous and before network (20): bound apply-mac
-+	# so a hung PON/tag read can never block LAN/DHCP bring-up.
-+	local _ponctl="/usr/sbin/zte-ponctl"
-+	command -v timeout >/dev/null 2>&1 && _ponctl="timeout 10 $_ponctl"
-+	if out="$($_ponctl apply-mac 2>&1)"; then
- 		base_mac=""
- 		pon_default=""
- 		for tok in $out; do
-diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
-index 389b5117..704c9efd 100644
---- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
-+++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/system/ota.rs
-@@ -138,15 +138,28 @@ fn spawn_detached_sysupgrade(
-     };
-     // STRICT ANTI-BRICK INVARIANT: NEVER pass `-F` / `--force` to sysupgrade!
-     // Clear the flash lock file only if sysupgrade exits without rebooting.
--    let shell_cmd = if keep_config {
--        format!(
--            "sleep 2 && /sbin/sysupgrade \"$1\" 2>{OTA_FLASH_ERR_LOG_PATH}; rc=$?; rm -f \"$2\"; exit $rc"
--        )
--    } else {
--        format!(
--            "sleep 2 && /sbin/sysupgrade -n \"$1\" 2>{OTA_FLASH_ERR_LOG_PATH}; rc=$?; rm -f \"$2\"; exit $rc"
--        )
--    };
-+    // Field failure (F7005MV3): local upgrade left the box half-dead
-+    // (solid LED, no DHCP, both mgmt addresses dead) until boot flashing.
-+    // stage2 kill_remaining() exits 1 if a D-state process (PON/NPU
-+    // daemons) cannot be killed, after services are already deleted.
-+    // Mitigate: gracefully stop PON/Mesh daemons first (bounded), log
-+    // stdout+stderr, and bound sysupgrade itself: on timeout force a
-+    // reboot instead of hanging forever with procd feeding the watchdog.
-+    let n_flag = if keep_config { "" } else { "-n " };
-+    let shell_cmd = format!(
-+        "sleep 2; \
-+         for s in zte-pond zmeshd prplmesh; do \
-+           [ -x /etc/init.d/$s ] && timeout 10 /etc/init.d/$s stop >/dev/null 2>&1; \
-+         done; sync; \
-+         if command -v timeout >/dev/null 2>&1; then \
-+           timeout -k 10 900 /sbin/sysupgrade {n_flag}\"$1\"; \
-+         else \
-+           /sbin/sysupgrade {n_flag}\"$1\"; \
-+         fi >{OTA_FLASH_ERR_LOG_PATH} 2>&1; \
-+         rc=$?; rm -f \"$2\"; \
-+         [ $rc -eq 124 ] && {{ echo b >/proc/sysrq-trigger; reboot -f; }}; \
-+         exit $rc"
-+    );
-     let mut cmd = Command::new("sh");
-     cmd.args(["-c", &shell_cmd, "_", path_str, lock_str])
-         .env_remove("LD_PRELOAD")
 diff --git a/target/linux/zte/zx279133/base-files/etc/init.d/f7005-net-guard b/target/linux/zte/zx279133/base-files/etc/init.d/f7005-net-guard
 new file mode 100755
 index 00000000..86229acb
@@ -4147,30 +4325,18 @@ index 05e6cec7..654672f0 100755
  }
  
  service_triggers() {
-diff --git a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
-index 9c5861b4..90ce1ddc 100644
---- a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
-+++ b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
-@@ -181,7 +181,7 @@ impl TopologyFs for RealTopologyFs {
-         }
-         let obj = format!("network.interface.{net_name}");
-         let output = Command::new(ubus)
--            .args(["call", &obj, "status"])
-+            .args(["-t", "5", "call", &obj, "status"])
-             .output()
-             .ok()?;
-         if !output.status.success() {
-diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
-diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
-index 85af081c..327d1c66 100644
---- a/package/zte/ferro-web/src/views/system/index.js
-+++ b/package/zte/ferro-web/src/views/system/index.js
-@@ -743,7 +743,7 @@ async function otaTab(ctx, reload) {
-       items.push(A('warn', `更新异常${at ? `（${at}）` : ''}`, String(s.state_error || s.check_error || s.error || '在线升级异常')));
-     }
-     if (s.update_available && nv) {
--      const gErr = nandRo ? 'NAND 只读守卫禁止刷写' : s.board_supported === false ? '机型不支持' : s.compat_matched === false ? '分区不兼容' : s.enough_ram === false ? (s.ram_message || '内存不足') : '';
-+      const gErr = nandRo ? 'NAND 只读守卫禁止刷写' : s.board_supported === false ? 'F7005MV3 定制版无在线升级清单，请到 GitHub 发布页下载 sysupgrade.bin 用下方本地升级'  : s.compat_matched === false ? '分区不兼容' : s.enough_ram === false ? (s.ram_message || '内存不足') : '';
-       items.push(h('div', { class: 'ota-box ota-box-hi stack' },
-         h('div', { class: 'spread' }, h('strong', { style: { color: 'var(--accent)' } }, `发现新版本 ${fVer(nv)}${+s.download_size > 0 ? ` · ${fmtBytes(s.download_size)}` : ''}${at ? `（${at}）` : ''}`), B('info', `${vL} → ${fVer(nv)}`)),
-         s.release_notes || s.message ? h('div', { class: 'ota-notes' }, s.release_notes || s.message) : null,
+diff --git a/tools/g100s-17n3/prepare-luci-wireless.sh b/tools/g100s-17n3/prepare-luci-wireless.sh
+index a0b0c450..4457310a 100755
+--- a/tools/g100s-17n3/prepare-luci-wireless.sh
++++ b/tools/g100s-17n3/prepare-luci-wireless.sh
+@@ -8,8 +8,8 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
+ patchfile="$repo/tools/g100s-17n3/luci-wireless-radio-edit.patch"
+ target="${1:-$repo/feeds/luci/modules/luci-mod-network/htdocs/luci-static/resources/view/network/wireless.js}"
+ 
+-upstream_sha=6385cebb2b415257d05def51e890620d7e6b9f8b14071a374ed9dc2ed392c45f
+-patched_sha=077cc201ecf37b67475b52c9e34108694355cbff70bfee8225a042fe8f4abfab
++upstream_sha=f52bb32428ca12ed7268498143b64518d91c42709c940040166f9527a3174f57
++patched_sha=700e90c01c3186c7cbaa74b37f5e05c0ccb8e72a1984d41492a4506048041edc
+ 
+ hash_file() {
+ 	if command -v sha256sum >/dev/null 2>&1; then
