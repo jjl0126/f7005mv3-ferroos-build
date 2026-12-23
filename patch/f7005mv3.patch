@@ -250,7 +250,7 @@ index 0bb8f253..e329c0cd 100644
    "type": "module",
    "description": "FerroOS 4.6.1 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
 diff --git a/package/zte/ferro-web/scripts/build.mjs b/package/zte/ferro-web/scripts/build.mjs
-index 8a14afea..4222028b 100644
+index 8a14afea..08389a80 100644
 --- a/package/zte/ferro-web/scripts/build.mjs
 +++ b/package/zte/ferro-web/scripts/build.mjs
 @@ -9,6 +9,26 @@ import zlib from 'node:zlib';
@@ -262,7 +262,7 @@ index 8a14afea..4222028b 100644
 +// fresh assets after a firmware upgrade while versioned URLs can be cached
 +// immutably (ferro-apid serves HTML no-cache + versioned assets immutable).
 +// Override at build time with FERRO_ASSET_VERSION (e.g. a build number).
-+const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.5.4').replace(/[^A-Za-z0-9._-]/g, '');
++const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.1').replace(/[^A-Za-z0-9._-]/g, '');
 +
 +function stampAssetVersion(rel, text) {
 +  if (rel.endsWith('.html')) {
@@ -558,7 +558,7 @@ index d2a01381..04aca0fd 100644
        'div',
        { class: 'sb-device-wrap' },
 diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
-index 97960d53..3cf206ee 100644
+index 97960d53..1fb73f71 100644
 --- a/package/zte/ferro-web/src/views/clients/index.js
 +++ b/package/zte/ferro-web/src/views/clients/index.js
 @@ -21,7 +21,7 @@ import {
@@ -594,7 +594,7 @@ index 97960d53..3cf206ee 100644
      const mine = sMac.get(mac) || [];
      return {
 -      ...raw, mac, display_name: nick || host || '未命名设备', nickname: nick, dhcp_hostname: dhcpHost, raw_hostname: cleanHost,
-+      ...raw, mac, display_name: nick || identifyDevice(host, mac).name, nickname: nick, dhcp_hostname: dhcpHost, raw_hostname: cleanHost,
++      ...raw, mac, display_name: nick || raw?.display_name || identifyDevice(host, mac).name, nickname: nick, dhcp_hostname: dhcpHost, raw_hostname: cleanHost,
        ...ratePair(lim || raw),
        hw_slot_index: lim ? lim.slot : (raw.hw_slot_index ?? null),
        limit_programmed: lim ? lim.programmed : null,
@@ -630,7 +630,7 @@ index a88a23c6..a7a6368f 100644
        bRow('2.4 GHz', b24, 'var(--blue)'),
        bRow('5 GHz', b5, 'var(--green)'),
 diff --git a/package/zte/ferro-web/src/views/overview/index.js b/package/zte/ferro-web/src/views/overview/index.js
-index bd8b5d69..dc031d7a 100644
+index bd8b5d69..50814fa8 100644
 --- a/package/zte/ferro-web/src/views/overview/index.js
 +++ b/package/zte/ferro-web/src/views/overview/index.js
 @@ -9,7 +9,7 @@ import {
@@ -698,6 +698,15 @@ index bd8b5d69..dc031d7a 100644
    };
  }
  
+@@ -172,7 +157,7 @@ function getLiveApps(ov) {
+     const name = (String(it?.app_name || '').trim() || (sep > 0 ? full.slice(sep + 3) : full)).trim();
+     if (!name) continue;
+     const devices = (Array.isArray(it.devices) ? it.devices : []).filter((d) => d && typeof d === 'object').map((d) => ({
+-      name: String(d.name || d.hostname || d.ip || d.mac || '').trim(),
++      name: String(d.display_name || d.name || d.hostname || '').trim() || identifyDevice('', d.mac).name,
+       ip: String(d.ip || '').trim(), mac: String(d.mac || '').trim(),
+       liveBps: pos(d.live_bps), deltaBytes: pos(d.delta_bytes),
+     })).filter((d) => d.name);
 @@ -204,12 +189,11 @@ function buildPorts(ctx, ov, fttr) {
  
    const hasSfp = npu.sfp_combo === true, sfpOn = hasSfp && Boolean(npu.sfp_active), sfpIn = hasSfp && Boolean(npu.sfp_present);
@@ -766,7 +775,7 @@ index bd8b5d69..dc031d7a 100644
        ]));
    }
    ctx.store.openModal(title, body, modalFooter(ctx, ...links));
-@@ -361,7 +349,7 @@ function openAppModal(ctx, a) {
+@@ -361,20 +349,20 @@ function openAppModal(ctx, a) {
      modalHero(renderAppIconSvg(a.name, a.catId), a.name, `${a.catName} · ${a.deviceCount > 0 ? `${a.deviceCount} 台` : '本机网关'}${rate ? ` · ${rate}` : ''}`),
      list.length
        ? el('div', 'app-dev-list', ...list.map((d) => el('div', 'app-dev-row',
@@ -775,7 +784,13 @@ index bd8b5d69..dc031d7a 100644
            el('span', 'adr-stat mono', d.liveBps > 0 ? fmtBitRate(d.liveBps) : d.deltaBytes > 0 ? fmtBytes(d.deltaBytes) : '活跃'))))
        : el('div', 'empty-box', '由本机网关发起或暂未归属终端')
    ), modalFooter(ctx, ['traffic/apps', '应用管控 →', true]));
-@@ -374,7 +362,7 @@ function openClientModal(ctx, c) {
+ }
+ 
+ function openClientModal(ctx, c) {
+-  const n = c.hostname && c.hostname !== '*' ? c.hostname : c.mac || '在线终端';
++  const n = c.display_name || identifyDevice(c.hostname && c.hostname !== '*' ? c.hostname : '', c.mac).name;
+   const w = isWifiClient(c), m = isMloClient(c), lim = +(c.download_bit_s || 0) > 0 || +(c.upload_bit_s || 0) > 0;
+   const link = c.rx_rate_mbps != null || c.tx_rate_mbps != null ? `↓${c.rx_rate_mbps ?? '--'} / ↑${c.tx_rate_mbps ?? '--'} Mbps` : (c.rx_bit_s || c.tx_bit_s ? `${fmtBitRate(c.rx_bit_s)} / ${fmtBitRate(c.tx_bit_s)}` : '--');
    ctx.store.openModal(`设备 · ${n}`, el('div', 'stack',
      modalHero(renderDeviceIconSvg(n, w ? 'wifi' : 'wired', m), n, `${c.ip || '--'} · ${c.mac || '--'}`, renderBadge(c.blocked ? 'danger' : 'ok', c.blocked ? '已断网' : '在线')),
      kvDl([
@@ -810,7 +825,7 @@ index bd8b5d69..dc031d7a 100644
          render: (c) => {
 -          const n = c.hostname && c.hostname !== '*' ? c.hostname : c.mac || '终端';
 -          return h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px' }, renderDeviceIconSvg(n, isWifiClient(c) ? 'wifi' : 'wired', isMloClient(c)),
-+          const n = identifyDevice(c.hostname && c.hostname !== '*' ? c.hostname : '', c.mac).name;
++          const n = c.display_name || identifyDevice(c.hostname && c.hostname !== '*' ? c.hostname : '', c.mac).name;
 +          return h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px' }, renderDeviceIconSvg(c.hostname, isWifiClient(c) ? 'wifi' : 'wired', isMloClient(c), c.mac),
              h('div', { style: 'min-width:0' },
                h('div', { class: 'row', style: 'gap:6px;font-weight:620' }, el('span', null, n), c.download_bit_s > 0 || c.upload_bit_s > 0 ? renderBadge('warn', '限速') : null, c.blocked ? renderBadge('danger', '断网') : null),
@@ -1520,10 +1535,182 @@ index 1d265f06..3b179ef7 100644
              {
                  continue;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-index adb046be..195585e8 100644
+index adb046be..5fffe58c 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-@@ -565,6 +565,10 @@ pub(super) fn collect_clients(
+@@ -42,6 +42,10 @@ pub(super) struct ClientEntry {
+     ip: String,
+     hostname: String,
+     dhcp_hostname: String,
++    display_name: String,
++    vendor: String,
++    device_type: String,
++    name_source: String,
+     note: String,
+     groups: Vec<String>,
+     pub(super) interface: String,
+@@ -301,6 +305,10 @@ fn new_client_entry(mac: String, ip: String, hostname: String, interface: String
+         ip,
+         dhcp_hostname: hostname.clone(),
+         hostname,
++        display_name: String::new(),
++        vendor: String::new(),
++        device_type: String::new(),
++        name_source: String::new(),
+         note: String::new(),
+         groups: Vec::new(),
+         interface,
+@@ -325,6 +333,149 @@ fn new_client_entry(mac: String, ip: String, hostname: String, interface: String
+     }
+ }
+ 
++
++// ---- Device identification: never present an IP/MAC as the device name ----
++// Priority: custom note > DHCP/static hostname > Mesh-reported hostname >
++// /etc/ferro/device-names.json (MAC -> name, mDNS/SSDP/manual cache) >
++// MAC OUI vendor + inferred type > unknown device + MAC tail.
++fn is_ip_like(s: &str) -> bool {
++    s.parse::<std::net::Ipv4Addr>().is_ok() || s.parse::<std::net::Ipv6Addr>().is_ok()
++}
++fn clean_device_name(raw: &str) -> String {
++    let t = raw.trim().trim_end_matches(".local").trim();
++    if t.is_empty() || t == "*" || is_ip_like(t) {
++        return String::new();
++    }
++    t.to_string()
++}
++fn oui_vendor(mac: &str) -> &'static str {
++    let m = mac.to_ascii_lowercase();
++    let p = m.get(..8).unwrap_or("");
++    match p {
++        "78:df:72" | "c4:93:bb" | "64:09:80" | "78:11:dc" | "8c:be:be" | "f0:b4:29"
++        | "28:6c:07" | "50:ec:50" | "ac:c1:ee" => "小米",
++        "00:e0:fc" | "04:bd:70" | "08:19:a6" | "18:c5:8a" | "24:31:54" | "28:31:52"
++        | "48:db:50" | "ac:e8:7b" => "华为",
++        "00:0a:eb" | "14:cc:20" | "30:b5:c2" | "50:c7:bf" | "54:c8:0f" | "60:32:b1" => "TP-Link",
++        "bc:6c:96" | "00:b0:0c" | "c8:3a:35" => "腾达",
++        "00:19:c6" | "d4:76:ea" | "08:18:1a" | "34:4b:50" | "48:28:2f" | "68:72:51"
++        | "74:a7:22" => "中兴",
++        "24:0a:c4" | "24:6f:28" | "30:ae:a4" | "3c:71:bf" | "40:f5:20" | "84:cc:a8"
++        | "a4:cf:12" | "cc:50:e3" | "dc:4f:22" | "ec:fa:bc" | "7c:df:a1" | "e8:31:cd" => "乐鑫ESP",
++        "00:03:93" | "00:0a:95" | "00:0d:93" | "00:1b:63" | "00:1c:b3" | "00:1d:4f"
++        | "00:1e:c2" | "00:1f:5b" | "00:21:e9" | "00:22:41" | "00:23:12" | "00:23:32"
++        | "00:23:6c" | "00:24:36" | "00:25:00" | "00:25:4b" | "00:25:bc" | "00:26:08"
++        | "00:26:4a" | "00:26:b0" | "00:26:bb" | "3c:07:54" | "40:30:04" | "58:55:ca"
++        | "60:33:4b" | "64:20:0c" | "68:96:7b" | "6c:40:08" | "70:56:81" | "78:31:c1"
++        | "80:00:6e" | "84:38:35" | "88:1f:a1" | "8c:7c:92" | "90:72:40" | "98:01:a7"
++        | "a4:67:06" | "a8:5b:78" | "ac:29:3a" | "b8:17:c2" | "bc:52:b7" | "c8:69:cd"
++        | "cc:08:e0" | "d0:03:4b" | "d8:30:62" | "dc:2b:2a" | "e0:f8:47" | "e4:ce:8f"
++        | "f0:18:98" | "f4:1b:a1" | "f8:1e:df" => "Apple",
++        "00:12:47" | "00:15:99" | "00:16:32" | "00:16:6b" | "00:16:db" | "00:17:c9"
++        | "00:17:d5" | "00:18:af" | "00:1a:8a" | "00:1b:98" | "00:1c:43" | "00:1d:25"
++        | "00:1d:f6" | "00:1e:7d" | "00:1e:e1" | "00:1f:cc" | "00:21:19" | "00:21:d1"
++        | "00:21:fb" | "00:23:39" | "00:23:d6" | "00:24:54" | "00:24:90" | "00:24:e9"
++        | "00:26:37" | "5c:3c:27" | "78:1f:db" | "8c:77:12" | "a0:07:98" | "b0:df:3a"
++        | "c0:bd:d1" | "d0:66:7b" | "e8:50:8b" | "f0:25:b7" | "f8:04:2e" => "三星",
++        "08:d2:61" | "e8:4a:54" | "e8:0d:79" => "美的/酷客",
++        "08:2f:e6" | "78:da:07" | "d4:6e:0e" => "天猫精灵",
++        "44:19:b6" | "54:c4:15" | "bc:ad:28" | "c4:2f:90" => "海康威视",
++        "3c:ef:8c" | "90:02:a9" | "14:a7:8b" => "大华",
++        "00:14:22" | "18:03:73" | "b0:83:fe" | "f8:bc:12" => "戴尔电脑",
++        "00:1a:4b" | "3c:d9:2b" | "70:5a:0f" | "a0:d3:c1" => "惠普电脑",
++        "54:ee:75" | "8c:16:45" | "a4:8c:db" | "e4:a4:71" => "联想电脑",
++        "00:1d:60" | "04:d9:f5" | "10:7b:44" | "2c:56:dc" => "华硕",
++        "00:50:f2" | "7c:1e:52" | "28:18:78" => "微软",
++        "00:04:1f" | "00:13:a9" | "30:75:12" | "fc:0f:e6" => "索尼",
++        "00:09:bf" | "00:1e:35" | "58:bd:a3" | "98:b6:e9" => "任天堂",
++        "f4:f5:d8" | "54:60:09" | "94:eb:2c" | "da:a1:19" => "Google",
++        "74:75:48" | "84:d6:d0" | "a4:08:f5" | "fc:a1:83" => "亚马逊",
++        "00:1b:21" | "00:1c:c0" | "00:1e:64" | "00:21:5c" | "00:21:6a" | "00:22:fa"
++        | "00:24:d6" | "00:26:c6" | "3c:97:0e" | "5c:51:4f" | "64:d4:da" | "68:17:29"
++        | "74:e5:0b" | "7c:5c:f8" | "8c:70:5a" | "94:e9:79" | "a0:36:9f" | "a4:34:d9"
++        | "ac:7b:a1" | "b4:2e:99" | "bc:77:37" | "c4:85:08" | "d8:cb:8a" | "e8:6a:64"
++        | "f8:16:54" | "fc:77:74" => "Intel电脑",
++        "00:e0:4c" => "瑞昱网卡设备",
++        "52:54:00" | "00:0c:29" | "00:50:56" | "08:00:27" => "虚拟机",
++        "00:0c:e7" => "联发科设备",
++        "00:03:7f" => "高通设备",
++        "00:10:18" => "博通设备",
++        _ => "",
++    }
++}
++fn infer_device_type(name: &str, vendor: &str, access_type: &str, randomized: bool) -> &'static str {
++    let n = name.to_ascii_lowercase();
++    let has = |keys: &[&str]| keys.iter().any(|k| n.contains(k));
++    if has(&["camera", "ipc", "webcam", "摄像头", "监控", "ezviz", "萤石", "imou", "乐橙", "hikvision", "海康", "dahua", "大华", "chuangmi"]) { return "摄像头"; }
++    if has(&["iphone", "phone", "手机", "android", "galaxy", "pixel", "redmi", "iqoo", "vivo", "oppo", "oneplus", "honor", "荣耀"]) { return "手机"; }
++    if has(&["ipad", "tablet", "平板"]) { return "平板"; }
++    if has(&["macbook", "thinkpad", "laptop", "notebook", "笔记本", "desktop", "imac", "windows", "surface", "matebook", "magicbook", "redmibook", "legion", "拯救者", "电脑"]) || n.starts_with("desktop-") { return "电脑"; }
++    if has(&["tv", "电视", "盒子", "mibox", "shield"]) { return "电视/盒子"; }
++    if has(&["nas", "server", "服务器", "synology", "群晖", "qnap", "威联通"]) { return "NAS/服务器"; }
++    if has(&["ps5", "ps4", "xbox", "switch", "游戏"]) { return "游戏机"; }
++    if has(&["printer", "打印"]) { return "打印机"; }
++    if has(&["speaker", "音箱", "echo", "homepod", "soundbar", "天猫精灵", "小爱"]) { return "智能音箱"; }
++    if has(&["roborock", "石头", "ecovacs", "科沃斯", "dreame", "追觅", "扫地"]) { return "扫地机器人"; }
++    if has(&["router", "路由器", "gateway", "网关", "tenda", "tplink", "tp-link", "mercury", "水星", "zte", "中兴", "h3c", "ruijie", "锐捷", "unifi", "openwrt"]) { return "路由器"; }
++    if has(&["watch", "手表", "band", "手环"]) { return "手表/手环"; }
++    if has(&["空调", "冰箱", "洗衣", "热水器", "油烟机", "插座", "plug", "socket", "light", "bulb", "lamp", "yeelight", "窗帘", "门锁", "sensor", "传感器"]) { return "智能家居"; }
++    match vendor {
++        "乐鑫ESP" | "小米" | "美的/酷客" => "智能设备",
++        "Apple" => "Apple设备",
++        "三星" | "华为" => "手机/平板",
++        "TP-Link" | "腾达" | "中兴" => "路由器",
++        "天猫精灵" | "亚马逊" | "Google" => "智能音箱/设备",
++        "海康威视" | "大华" => "摄像头",
++        "戴尔电脑" | "惠普电脑" | "联想电脑" | "Intel电脑" | "华硕" | "微软" => "电脑",
++        "索尼" | "任天堂" => "游戏机/影音",
++        "虚拟机" => "虚拟机",
++        _ if randomized && access_type == "wifi" => "手机/平板",
++        _ => "未知类型",
++    }
++}
++fn load_device_name_cache(sysroot: Option<&Path>) -> BTreeMap<String, String> {
++    // Optional mDNS/SSDP/manual cache: {"aa:bb:cc:dd:ee:ff": "客厅电视", ...}
++    let path = resolve_in_sysroot(sysroot, "/etc/ferro/device-names.json");
++    let Ok(raw) = fs::read_to_string(&path) else { return BTreeMap::new() };
++    parse_json_str_map_with(&raw, |k| {
++        parse_mac_str(k).map(|mb| format_mac_str(&mb)).unwrap_or_else(|| k.to_ascii_lowercase())
++    })
++}
++fn identify_client(e: &mut ClientEntry, name_cache: &BTreeMap<String, String>) {
++    let mac = e.mac.to_ascii_lowercase();
++    let tail = mac.get(12..).unwrap_or("").to_ascii_uppercase();
++    let randomized = mac.as_bytes().get(1).map(|b| matches!(b, b'2' | b'6' | b'a' | b'e')).unwrap_or(false);
++    e.vendor = oui_vendor(&mac).to_string();
++    let note = clean_device_name(&e.note);
++    let dhcp = clean_device_name(&e.dhcp_hostname);
++    let host = clean_device_name(&e.hostname);
++    let cached = name_cache.get(&mac).map(|v| clean_device_name(v)).unwrap_or_default();
++    let (name, source) = if !note.is_empty() {
++        (note, "custom")
++    } else if !dhcp.is_empty() {
++        (dhcp, "dhcp")
++    } else if !host.is_empty() && host != e.note {
++        (host, "mesh")
++    } else if !cached.is_empty() {
++        (cached, "mdns_ssdp_cache")
++    } else if !e.vendor.is_empty() {
++        let t = infer_device_type("", &e.vendor, &e.access_type, randomized);
++        let base = if e.vendor.ends_with("设备") || e.vendor.contains("电脑") || t == "未知类型" || t.starts_with(&e.vendor) {
++            e.vendor.clone()
++        } else {
++            format!("{}{}", e.vendor, t.trim_end_matches("/平板").trim_end_matches("/设备"))
++        };
++        (format!("{} · {}", base, tail), "oui")
++    } else if randomized {
++        (format!("未知设备 · {}", tail), "randomized_mac")
++    } else {
++        (format!("未知设备 · {}", tail), "unknown")
++    };
++    e.device_type = infer_device_type(&name, &e.vendor, &e.access_type, randomized).to_string();
++    e.display_name = name;
++    e.name_source = source.to_string();
++}
++
+ pub(super) fn collect_clients(
+     sysroot: Option<&Path>,
+     tx_state_dir: &Path,
+@@ -565,6 +716,10 @@ pub(super) fn collect_clients(
              // and never overwrite an existing local client's affiliation (`access_type`, `interface`,
              // `online`, or radio telemetry) to `mesh-*`.
              if !rinfo.managed_node {
@@ -1534,7 +1721,7 @@ index adb046be..195585e8 100644
                  if let Some(e) = by_mac.get_mut(&norm_mac) {
                      if e.ip.is_empty() && !rinfo.ip.is_empty() {
                          e.ip = rinfo.ip.clone();
-@@ -572,6 +576,17 @@ pub(super) fn collect_clients(
+@@ -572,6 +727,17 @@ pub(super) fn collect_clients(
                      if e.hostname.is_empty() && !rinfo.hostname.is_empty() {
                          e.hostname = rinfo.hostname.clone();
                      }
@@ -1552,6 +1739,55 @@ index adb046be..195585e8 100644
                  }
                  continue;
              }
+@@ -738,6 +904,10 @@ pub(super) fn collect_clients(
+         }
+     }
+ 
++    let name_cache = load_device_name_cache(sysroot);
++    for e in by_mac.values_mut() {
++        identify_client(e, &name_cache);
++    }
+     (by_mac.into_values().collect(), any_source)
+ }
+ 
+@@ -747,6 +917,10 @@ fn write_client_entry(w: &mut JsonWriter, c: &ClientEntry) {
+     w.kv_str("ip", &c.ip);
+     w.kv_str("hostname", &c.hostname);
+     w.kv_str("dhcp_hostname", &c.dhcp_hostname);
++    w.kv_str("display_name", &c.display_name);
++    w.kv_str("vendor", &c.vendor);
++    w.kv_str("device_type", &c.device_type);
++    w.kv_str("name_source", &c.name_source);
+     w.kv_str("note", &c.note);
+     w.kv_str("nickname", &c.note);
+     w.key_arr("groups");
+@@ -2131,6 +2305,26 @@ pub fn handle_client_action(
+ 
+ #[cfg(test)]
+ mod tests {
++    #[test]
++    fn identify_never_uses_ip_as_name() {
++        let mut e = new_client_entry("aa:bb:cc:dd:ee:ff".into(), "192.168.31.50".into(), "192.168.31.50".into(), "br-lan".into(), "wired", true, 0);
++        identify_client(&mut e, &BTreeMap::new());
++        assert!(e.display_name.starts_with("未知设备"), "{}", e.display_name);
++        assert!(!e.display_name.contains("192.168"));
++    }
++    #[test]
++    fn identify_oui_vendor_and_dhcp_priority() {
++        let mut e = new_client_entry("24:0a:c4:11:22:33".into(), "192.168.31.51".into(), String::new(), "mesh-5g".into(), "wifi", true, 0);
++        identify_client(&mut e, &BTreeMap::new());
++        assert_eq!(e.vendor, "乐鑫ESP");
++        assert!(e.display_name.contains("乐鑫ESP"), "{}", e.display_name);
++        e.dhcp_hostname = "iPhone-15-Pro".into();
++        identify_client(&mut e, &BTreeMap::new());
++        assert_eq!(e.display_name, "iPhone-15-Pro");
++        assert_eq!(e.device_type, "手机");
++        assert_eq!(e.name_source, "dhcp");
++    }
++
+     use super::super::shared::test_support::{make_req, resp_body, temp_dir};
+     use super::*;
+ 
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/mod.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/mod.rs
 index 62a51d65..276322a7 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/mod.rs
