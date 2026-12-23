@@ -96,7 +96,7 @@ echo '::group::Configure F7005MV3'
 # Restored feeds cache may carry prepare-script edits (e.g. luci wireless.js)
 # that block `feeds update` merging upstream changes. Reset feed worktrees
 # first; prepare scripts below re-apply their edits.
-for d in feeds/*/; do git -C "$d" checkout -- . 2>/dev/null || true; done
+for d in feeds/*/; do [ "$d" = "feeds/base/" ] && continue; git -C "$d" checkout -- . 2>/dev/null || true; done
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 python3 -B scripts/zwrt/prepare-ksmbd.py --root "$PWD"
