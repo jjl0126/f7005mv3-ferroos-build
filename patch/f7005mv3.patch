@@ -233,7 +233,7 @@ index 0f34101a..07213aa6 100644
  
  PKG_NAME:=ferro-web
 -PKG_VERSION:=4.6.1
-+PKG_VERSION:=4.6.1.1
++PKG_VERSION:=4.6.1.2
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  PKG_FILE_DEPENDS:=$(CURDIR)/index.html $(CURDIR)/src $(CURDIR)/scripts $(CURDIR)/files
@@ -245,7 +245,7 @@ index 0bb8f253..e329c0cd 100644
  {
    "name": "ferro-web",
 -  "version": "4.6.1",
-+  "version": "4.6.1.1",
++  "version": "4.6.1.2",
    "private": true,
    "type": "module",
    "description": "FerroOS 4.6.1 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
@@ -262,7 +262,7 @@ index 8a14afea..08389a80 100644
 +// fresh assets after a firmware upgrade while versioned URLs can be cached
 +// immutably (ferro-apid serves HTML no-cache + versioned assets immutable).
 +// Override at build time with FERRO_ASSET_VERSION (e.g. a build number).
-+const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.1').replace(/[^A-Za-z0-9._-]/g, '');
++const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.2').replace(/[^A-Za-z0-9._-]/g, '');
 +
 +function stampAssetVersion(rel, text) {
 +  if (rel.endsWith('.html')) {
@@ -464,7 +464,7 @@ index 8c8f2999..d0295c44 100644
      r(x, 5, 36 - 2 * x, 26, 4, D);
      r(x + 1.5, 6.5, 33 - 2 * x, 23, 3, mi ? '#fc6 #f53 #b3a' : screen);
 diff --git a/package/zte/ferro-web/src/lib/router.js b/package/zte/ferro-web/src/lib/router.js
-index fc6e390f..45cc4283 100644
+index fc6e390f..ea883aa8 100644
 --- a/package/zte/ferro-web/src/lib/router.js
 +++ b/package/zte/ferro-web/src/lib/router.js
 @@ -69,17 +69,15 @@ export const NAV_DOMAINS = [
@@ -490,6 +490,24 @@ index fc6e390f..45cc4283 100644
    },
    {
      id: 'F6',
+@@ -90,7 +88,7 @@ export const NAV_DOMAINS = [
+     group: 'net',
+     defaultSub: 'proxy',
+     routes: [
+-      { id: 'firewall', route: 'security/firewall', title: '防火墙' },
++      { id: 'firewall', route: 'security/firewall', title: '防火墙与卸载健康' },
+       { id: 'nat', route: 'security/nat', title: '端口转发' },
+       { id: 'vpn', route: 'security/vpn', title: 'IPsec 与 VPN' },
+       { id: 'access', route: 'security/access', title: '访问安全' },
+@@ -110,7 +108,7 @@ export const NAV_DOMAINS = [
+       { id: 'devices', route: 'services/devices', title: '网口与设备' },
+       { id: 'dhcp', route: 'services/dhcp', title: 'DHCP 与绑定' },
+       { id: 'dns', route: 'services/dns', title: 'DNS 设置' },
+-      { id: 'apps', route: 'services/apps', title: 'DDNS 与共享' },
++      { id: 'apps', route: 'services/apps', title: '公网守护与 DDNS' },
+       { id: 'storage', route: 'services/storage', title: 'USB 存储' },
+       { id: 'tools', route: 'services/tools', title: '网络工具箱' },
+       { id: 'terminal', route: 'services/terminal', title: '终端与文件' },
 @@ -179,10 +177,8 @@ export const SIDEBAR_SUBMENUS = {
      { route: 'wan/iptv', title: 'IPTV 专网' },
    ],
@@ -501,6 +519,15 @@ index fc6e390f..45cc4283 100644
    ],
    security: [
      { route: 'security/proxy', title: '全局代理' },
+@@ -196,7 +192,7 @@ export const SIDEBAR_SUBMENUS = {
+     { route: 'services/dns', title: 'DNS 策略' },
+     { route: 'services/lan', title: '局域网与路由' },
+     { route: 'services/access', title: '接入认证' },
+-    { route: 'services/ddns', title: 'DDNS 与 UPnP' },
++    { route: 'services/ddns', title: '公网守护 · DDNS · UPnP' },
+     { route: 'services/storage', title: '存储与共享' },
+     { route: 'services/tools', title: '网络工具箱' },
+   ],
 @@ -226,9 +222,11 @@ const SIDEBAR_SUB_ALIASES = {
    'traffic/lowlat': 'traffic/qos',
    'wan/ipv6': 'wan/interfaces',
@@ -516,7 +543,7 @@ index fc6e390f..45cc4283 100644
    'wireless/roam': 'wireless/roaming',
    'security/rules': 'security/firewall',
    'security/ipsec': 'security/vpn',
-@@ -299,8 +297,7 @@ const EXTRA_SEARCH_ENTRIES = [
+@@ -299,18 +297,17 @@ const EXTRA_SEARCH_ENTRIES = [
    { domain: 'wan', domainTitle: '宽带与光口', route: 'wan/pon', title: '光模块、PON 注册与光衰', keywords: '光猫 pon gpon xgpon epon loid sn 光功率 光衰' },
    { domain: 'wan', domainTitle: '宽带与光口', route: 'wan/multiwan', title: '多线拨号、负载均衡与运营商分流', keywords: '宽带 拨号 pppoe 多拨 重拨 电信 联通 移动 教育网 权重 均衡 分流' },
    { domain: 'wan', domainTitle: '宽带与光口', route: 'wan/interfaces', title: '接口与端口 (IPv6 / SFP / LAN)', keywords: '接口 设备 网桥 lan wan wan6 ipv6 pd sfp 2.5g' },
@@ -525,7 +552,19 @@ index fc6e390f..45cc4283 100644
 +  { domain: 'wireless', domainTitle: 'Mesh 组网', route: 'wireless/mesh', title: '有线 Mesh 组网与 AP 信号设置', keywords: 'mesh 组网 有线 中兴 易展 easymesh 1905 配对 子节点 ssid 密码 信道 频宽 功率 访客 隐藏' },
    { domain: 'security', domainTitle: '安全与代理', route: 'security/proxy', title: '全局代理 (IPsec 硬件加速 / Sing-box / Xray / Mihomo)', keywords: '全局 代理 梯子 ipsec 分流 sing-box xray mihomo tproxy' },
    { domain: 'security', domainTitle: '安全与代理', route: 'security/vpn', title: 'VPN 组网 (WireGuard / IPsec)', keywords: 'vpn wireguard ipsec 隧道 异地组网' },
-   { domain: 'security', domainTitle: '安全与代理', route: 'security/firewall', title: '防火墙与自定义规则', keywords: '防火墙 规则 端口 放行 拦截' },
+-  { domain: 'security', domainTitle: '安全与代理', route: 'security/firewall', title: '防火墙与自定义规则', keywords: '防火墙 规则 端口 放行 拦截' },
++  { domain: 'security', domainTitle: '安全与代理', route: 'security/firewall', title: '防火墙与硬件卸载健康', keywords: '防火墙 规则 端口 放行 拦截 硬件卸载 卸载健康 NPU flowtable 已加速 被拒' },
+   { domain: 'security', domainTitle: '安全与代理', route: 'security/nat', title: '端口转发与 DMZ', keywords: '端口转发 端口映射 nat dmz' },
+   { domain: 'security', domainTitle: '安全与代理', route: 'security/access', title: '访问安全、SSH 与 DDNSTO 远程控制', keywords: '访问 密码 会话 ssh ddnsto 远程控制 内网穿透' },
+   { domain: 'services', domainTitle: '内网服务', route: 'services/dhcp', title: 'DHCP 与静态 IP 绑定', keywords: 'dhcp 静态绑定 租约 arp 邻居' },
+   { domain: 'services', domainTitle: '内网服务', route: 'services/dns', title: 'DNS 策略与上游解析', keywords: 'dns 解析 缓存 上游 doh' },
+   { domain: 'services', domainTitle: '内网服务', route: 'services/lan', title: '局域网网段与静态路由', keywords: 'lan 局域网 静态路由 网关 路由表' },
+   { domain: 'services', domainTitle: '内网服务', route: 'services/access', title: '接入认证 (访客 Portal / PPPoE 服务器)', keywords: 'portal 访客 认证 门户 授权码 pppoe 拨号 服务器 账号' },
+-  { domain: 'services', domainTitle: '内网服务', route: 'services/ddns', title: 'DDNS 动态域名与 UPnP 映射', keywords: 'ddns 动态域名 upnp natpmp 自动映射' },
++  { domain: 'services', domainTitle: '内网服务', route: 'services/ddns', title: '公网 IP 守护 · DDNS · UPnP', keywords: '公网 ip 守护 检测 重拨 cgnat ddns 动态域名 upnp natpmp 自动映射' },
+   { domain: 'services', domainTitle: '内网服务', route: 'services/storage', title: '存储与共享 (USB / SMB / 远程 CIFS)', keywords: '存储 共享 usb 磁盘 挂载 smb ksmbd samba cifs 文件' },
+   { domain: 'services', domainTitle: '内网服务', route: 'services/tools', title: '网络工具箱 (Ping / 路由追踪 / 终端)', keywords: 'ping traceroute nslookup 诊断 终端 ttyd' },
+   { domain: 'system', domainTitle: '系统设置', route: 'system/ota', title: '常规设置与固件在线升级 (OTA)', keywords: '常规 主机名 时区 固件 升级 ota 刷机' },
 diff --git a/package/zte/ferro-web/src/shell/app-shell.js b/package/zte/ferro-web/src/shell/app-shell.js
 index d2a01381..04aca0fd 100644
 --- a/package/zte/ferro-web/src/shell/app-shell.js
@@ -535,7 +574,7 @@ index d2a01381..04aca0fd 100644
      }
      if (sbUptimeEl) {
 -      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1';
-+      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.1';
++      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.2';
        if (sbUptimeEl.textContent !== upTxt) sbUptimeEl.textContent = upTxt;
      }
    }
@@ -544,7 +583,7 @@ index d2a01381..04aca0fd 100644
        renderBrandLogoSvg(),
        h('strong', null, 'FerroOS'),
 -      h('span', { class: 'sb-ver' }, '4.6.1')
-+      h('span', { class: 'sb-ver' }, '4.6.1.1')
++      h('span', { class: 'sb-ver' }, '4.6.1.2')
      );
  
      const groups = [
@@ -553,7 +592,7 @@ index d2a01381..04aca0fd 100644
  
      sbModelEl = h('b', null, board.model);
 -    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1');
-+    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.1');
++    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.2');
      const deviceCard = h(
        'div',
        { class: 'sb-device-wrap' },
@@ -608,10 +647,23 @@ index 97960d53..1fb73f71 100644
          ['硬件限速槽位', `${s.limitsUsed}/${s.limitsMax}`, s.limitsUsed ? `硬表 ${s.limitsProg} · 离线 ${s.limitsOff}` : 'ZX279133 令牌桶', s.limitsUsed >= 28 ? 'warn' : 'neutral'],
        ]);
 diff --git a/package/zte/ferro-web/src/views/lab/index.js b/package/zte/ferro-web/src/views/lab/index.js
-index a88a23c6..a7a6368f 100644
+index a88a23c6..21a40b14 100644
 --- a/package/zte/ferro-web/src/views/lab/index.js
 +++ b/package/zte/ferro-web/src/views/lab/index.js
-@@ -234,7 +234,7 @@ function buildHwDiag(ctx, st, act) {
+@@ -218,7 +218,11 @@ function buildHwDiag(ctx, st, act) {
+   const b24 = bandInfo(bands[0] || {}, radios.find((r) => /2/.test(r?.band || '') || r?.name === 'radio0'), mlo, mloOn);
+   const b5 = bandInfo(bands[1] || {}, radios.find((r) => /5/.test(r?.band || '') || r?.name === 'radio1'), mlo, mloOn);
+   const woeOn = wl.woe_enabled ?? hw.woe_enabled ?? null, woeTot = b24.pkts !== null || b5.pkts !== null ? (b24.pkts || 0) + (b5.pkts || 0) : null;
+-  const woeSta = num(wl.stas, hw.stas), wifiCnt = Array.isArray(cli?.clients) ? cli.clients.filter(isWifiCli).length : num(hm.clients?.wireless, woeSta);
++  const woeSta = num(wl.stas, hw.stas), wifiClis = Array.isArray(cli?.clients) ? cli.clients.filter(isWifiCli) : [], wifiCnt = Array.isArray(cli?.clients) ? wifiClis.length : num(hm.clients?.wireless, woeSta);
++  // F7005MV3 has no local radio/WOE: band rows aggregate Mesh AP clients
++  // reported by child nodes (interface mesh-2.4g/mesh-5g, signal/rate).
++  const bandAgg = (re) => { const cs = wifiClis.filter((c) => re.test(`${c.interface || ''} ${c.wifi_standard || ''}`)); const sig = cs.map((c) => num(c.signal_dbm)).filter((v) => v !== null); const rate = cs.map((c) => Math.max(num(c.rx_rate_mbps) || 0, num(c.tx_rate_mbps) || 0)).filter((v) => v > 0); return { n: cs.length, sig: sig.length ? Math.round(sig.reduce((a, b) => a + b, 0) / sig.length) : null, rate: rate.length ? Math.max(...rate) : null }; };
++  const agg24 = bandAgg(/2\.4|mesh-2/i), agg5 = bandAgg(/mesh-5|5g/i), aggKnown = agg24.n + agg5.n;
+   const deg = [b24.st === 'degraded' && '2.4 GHz', b5.st === 'degraded' && '5 GHz'].filter(Boolean);
+   const mloWarn = (mloOn || mlo?.configured) && (deg.length > 0 || (mlo?.active === false && Boolean(mlo?.reason || mlo?.last_error)));
+ 
+@@ -234,7 +238,7 @@ function buildHwDiag(ctx, st, act) {
    if (errs.length) root.appendChild(actAlert('warn', `部分遥测接口采集失败（${errs.length} 项）`, errs.map((e) => `${e.label}(${e.message})`).join(' · '), '重试', act.onRefresh));
    if (l2Unmapped > 0) root.appendChild(actAlert('warn', `光猫 L2 硬件桥被拒 (${l2RejReason || 'pon_omci_unmapped'})`, `${l2RejDev || 'br-wan-bridge'} 当前走 CPU 软桥接；开启 l2br_epon_untagged / l2br_gpon_untagged 可启用硬件直通。`, '流控 →', go(ctx, 'traffic/qos')));
    if (hwZero) root.appendChild(actAlert('warn', '活跃连接尚未命中 NPU 硬件流表', `活跃 ${fi(ctTot)} 条，硬件流 0（软快转 ${fi(ctSw)}）。`, '流控 →', go(ctx, 'traffic/qos')));
@@ -620,15 +672,32 @@ index a88a23c6..a7a6368f 100644
  
    const sTone = tTone(tSoc);
    root.appendChild(
-@@ -293,7 +293,7 @@ function buildHwDiag(ctx, st, act) {
-       D('spread', S('mono hint', b.summary), DS(null, 'text-align:right', h('strong', { class: 'mono', style: `font-size:16px;color:${col}` }, fp(b.pkts)), D('hint mono', b.batches !== null ? `${fi(b.batches)}批` : '--')))
+@@ -287,18 +291,17 @@ function buildHwDiag(ctx, st, act) {
+     )
+   );
+ 
+-  const bRow = (l, b, col) =>
++  const bRow = (l, agg, col) =>
+     D('rf-band-col',
+-      D('spread', D('row', dot(b.st === 'degraded' ? 'danger' : b.st === 'healthy' ? 'ok' : 'muted'), h('strong', null, l)), h('span', { class: 'hint', style: `color:${b.st === 'degraded' ? 'var(--red)' : 'var(--muted)'}` }, b.st === 'degraded' ? '未广播' : b.st === 'disabled' ? '停用' : b.woe === true ? 'WOE开' : b.woe === false ? 'WOE关' : b.st === 'healthy' ? '在线' : '--')),
+-      D('spread', S('mono hint', b.summary), DS(null, 'text-align:right', h('strong', { class: 'mono', style: `font-size:16px;color:${col}` }, fp(b.pkts)), D('hint mono', b.batches !== null ? `${fi(b.batches)}批` : '--')))
++      D('spread', D('row', dot(agg.n ? 'ok' : 'muted'), h('strong', null, l)), h('span', { class: 'hint' }, agg.n ? `${agg.n} 台在线` : aggKnown ? '无终端' : '子节点未上报频段')),
++      D('spread', S('mono hint', agg.sig !== null ? `平均信号 ${agg.sig} dBm` : '信号未上报'), DS(null, 'text-align:right', h('strong', { class: 'mono', style: `font-size:16px;color:${col}` }, agg.rate !== null ? `${Math.round(agg.rate)} Mbps` : '--'), D('hint mono', agg.rate !== null ? '最高协商速率' : '速率未上报')))
      );
    const woeCard = renderCard(
 -    cHead('无线与 WOE', rb(deg.length ? 'danger' : woeOn ? 'ok' : 'muted', deg.length ? '异常' : woeOn ? 'WOE激活' : woeOn === false ? '关闭' : '--'), navB(ctx, 'wireless/radios', 'Wi-Fi →')),
-+    cHead('Mesh AP 终端', rb(deg.length ? 'danger' : woeOn ? 'ok' : 'muted', deg.length ? '异常' : woeOn ? 'WOE激活' : woeOn === false ? '关闭' : '--'), navB(ctx, 'wireless/mesh', 'Mesh →')),
++    cHead('Mesh AP 终端', rb(wifiCnt ? 'ok' : 'muted', wifiCnt ? `${fi(wifiCnt)} 台在线` : '暂无终端'), navB(ctx, 'wireless/mesh', 'Mesh →')),
      D('stack',
-       bRow('2.4 GHz', b24, 'var(--blue)'),
-       bRow('5 GHz', b5, 'var(--green)'),
+-      bRow('2.4 GHz', b24, 'var(--blue)'),
+-      bRow('5 GHz', b5, 'var(--green)'),
+-      D('spread soft-panel', S('hint', `在线无线终端 ${fi(wifiCnt)} 台${woeSta !== null && woeSta !== wifiCnt ? `·WOE ${fi(woeSta)}` : ''}`), h('strong', { class: 'mono' }, `总 ${woeTot >= 1e4 ? `${fi(woeTot)}(${fp(woeTot)})` : fp(woeTot)}`)),
+-      wl.peers ? D('hint mono', `MLO ${fi(wl.peers.mlo?.hw_free ?? 0)}·MLD单 ${fi(wl.peers.mld_single?.hw_free ?? 0)}·常规 ${fi(wl.peers.ordinary?.hw_free ?? 0)}`) : null
++      bRow('2.4 GHz', agg24, 'var(--blue)'),
++      bRow('5 GHz', agg5, 'var(--green)'),
++      D('spread soft-panel', S('hint', `在线无线终端 ${fi(wifiCnt)} 台${wifiCnt && aggKnown < wifiCnt ? `（${fi(wifiCnt - aggKnown)} 台频段未上报）` : ''}`), h('strong', { class: 'mono' }, '子节点 AP 提供 Wi-Fi'))
+     )
+   );
+   root.appendChild(D('grid-2', woeCard, buildSecCard(ctx, sec, errs.find((e) => e.key === 'sec')?.message || '', diag?.sec_debugfs_present)));
 diff --git a/package/zte/ferro-web/src/views/overview/index.js b/package/zte/ferro-web/src/views/overview/index.js
 index bd8b5d69..50814fa8 100644
 --- a/package/zte/ferro-web/src/views/overview/index.js
@@ -870,7 +939,7 @@ index bd8b5d69..50814fa8 100644
      }).catch(() => {});
      subscribeLive(ctx, wrap, 'overview', (st, ch) => {
 diff --git a/package/zte/ferro-web/src/views/security/index.js b/package/zte/ferro-web/src/views/security/index.js
-index 7510960c..f9ac33b3 100644
+index 7510960c..9eb82b5a 100644
 --- a/package/zte/ferro-web/src/views/security/index.js
 +++ b/package/zte/ferro-web/src/views/security/index.js
 @@ -372,7 +372,7 @@ async function renderFirewallView(ctx) {
@@ -918,7 +987,7 @@ index 7510960c..f9ac33b3 100644
    });
    await refresh();
    return host;
-@@ -535,7 +555,18 @@ async function renderNatView(ctx) {
+@@ -535,7 +555,19 @@ async function renderNatView(ctx) {
      const dmzB = subBtn('保存 DMZ', rp);
      const saveDmz = async (enabled, ip) => { await ctx.api.post(`${SEC_API}nat`, { action: 'set_dmz', enabled, dest_ip: ip, src_zone: dmzZ }, LONG_OPTS); ctx.store.toast(enabled ? `DMZ 已指向 ${ip}` : 'DMZ 已关闭', 'ok'); await reload(); };
  
@@ -934,7 +1003,8 @@ index 7510960c..f9ac33b3 100644
 +        ? h('div', { style: SOFT_BOX }, `WAN 公网地址 ${nat.wan_ip}，端口映射可从外网访问（请用手机流量等外网测试）`)
 +        : null;
 +
-+    return stk(wanDiag, rulesCard, detailsBox(
++    const guardEntry = h('div', { class: 'spread', style: SOFT_BOX }, h('strong', null, '公网 IP 守护：定期检测 WAN 是否公网，非公网自动重拨'), mkBtn('去设置 →', 'btn-sm btn-primary', () => ctx.store.navigate?.('services/apps')));
++    return stk(wanDiag, guardEntry, rulesCard, detailsBox(
        rowBox(8, h('strong', null, 'DMZ 宿主机（高级 · 全端口暴露）'), renderBadge(dmzEn ? 'warn' : 'muted', dmzEn ? `已暴露 · ${dmzIp || '--'}` : '已关闭')),
        h('form', {
          class: 'stack',
@@ -1337,7 +1407,7 @@ index 079860bc..c7234976 100644
  
  PKG_NAME:=zte-core
 -PKG_VERSION:=4.6.1
-+PKG_VERSION:=4.6.1.1
++PKG_VERSION:=4.6.1.2
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  
@@ -3858,3 +3928,18 @@ index a0b0c450..4457310a 100755
  
  hash_file() {
  	if command -v sha256sum >/dev/null 2>&1; then
+diff --git a/package/zte/zte-pon-tools/files/99-zte-onu-network b/package/zte/zte-pon-tools/files/99-zte-onu-network
+index 0635a0e3..eda7aad3 100755
+--- a/package/zte/zte-pon-tools/files/99-zte-onu-network
++++ b/package/zte/zte-pon-tools/files/99-zte-onu-network
+@@ -15,6 +15,10 @@ esac
+ uci -q set network.lan.device=br-lan
+ uci -q set network.lan.proto=static
+ case "$(board_name)" in
++zte,f7005mv3|zte,zxhn-f7005mv3)
++	# F7005MV3 adaptation default LAN (matches CONFIG_TARGET_PREINIT_IP).
++	uci -q set network.lan.ipaddr=192.168.31.1
++	;;
+ zte,g100s-17n3|zte,zxen-g100s-17n3)
+ 	uci -q set network.lan.ipaddr=192.168.100.1
+ 	;;

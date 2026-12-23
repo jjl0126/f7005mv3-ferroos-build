@@ -186,7 +186,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
   gh release create "$tag" out-f7005mv3/* \
     --repo "$GITHUB_REPOSITORY" \
     --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
-    --notes "ZTE F7005MV3 only, FerroOS v4.6.1.1 (upstream FerroOS v4.6.1 seq461 + F7005MV3 adaptation, zte_acd multi-SSID sync default on), no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd + prplMesh controller-only). ZX279133 direct-GE driver-name WAN eligibility fixed (zx279133-ge), no DNAT flowtable bypass: hardware offload and port forwarding together. Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+    --notes "ZTE F7005MV3 only, FerroOS v4.6.1.2 (upstream FerroOS v4.6.1 seq461 + F7005MV3 adaptation, zte_acd multi-SSID sync default on), no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd + prplMesh controller-only). ZX279133 direct-GE driver-name WAN eligibility fixed (zx279133-ge), no DNAT flowtable bypass: hardware offload and port forwarding together. Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
 else
   echo "Local build done. Firmware in: $BUILD_REPO_DIR/out-f7005mv3"
   ls -l out-f7005mv3
