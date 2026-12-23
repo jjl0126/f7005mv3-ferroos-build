@@ -21,17 +21,17 @@ CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y
 CONFIG_KERNEL_ZRAM_DEF_COMP_ZSTD=y
 # CONFIG_PACKAGE_airoha-en8811h-firmware is not set
 # CONFIG_PACKAGE_ath9k-htc-firmware is not set
-CONFIG_PACKAGE_avahi-dbus-daemon=y
-CONFIG_PACKAGE_bash=y
+# CONFIG_PACKAGE_avahi-dbus-daemon is not set
+# CONFIG_PACKAGE_bash is not set
 # CONFIG_PACKAGE_batctl-default is not set
 # CONFIG_PACKAGE_brcmfmac-firmware-usb is not set
-CONFIG_PACKAGE_btrfs-progs=y
+# CONFIG_PACKAGE_btrfs-progs is not set
 CONFIG_PACKAGE_bzip2=y
 # CONFIG_PACKAGE_carl9170-firmware is not set
-CONFIG_PACKAGE_coreutils=y
-CONFIG_PACKAGE_coreutils-stty=y
-CONFIG_PACKAGE_davfs2=y
-CONFIG_PACKAGE_dbus=y
+# CONFIG_PACKAGE_coreutils is not set
+# CONFIG_PACKAGE_coreutils-stty is not set
+# CONFIG_PACKAGE_davfs2 is not set
+# CONFIG_PACKAGE_dbus is not set
 CONFIG_PACKAGE_ddns-scripts=y
 CONFIG_PACKAGE_ddns-scripts-services=y
 CONFIG_PACKAGE_etherwake=y
@@ -73,11 +73,11 @@ CONFIG_PACKAGE_kmod-fs-exfat=y
 CONFIG_PACKAGE_kmod-fs-ext4=y
 # CONFIG_PACKAGE_kmod-fs-f2fs is not set
 CONFIG_PACKAGE_kmod-fs-ksmbd=y
-CONFIG_PACKAGE_kmod-fs-netfs=y
+# CONFIG_PACKAGE_kmod-fs-netfs is not set
 # CONFIG_PACKAGE_kmod-fs-nfs-common-rpcsec is not set
 # CONFIG_PACKAGE_kmod-fs-nfsd is not set
 CONFIG_PACKAGE_kmod-fs-ntfs3=y
-CONFIG_PACKAGE_kmod-fs-smbfs-common=y
+# CONFIG_PACKAGE_kmod-fs-smbfs-common is not set
 # CONFIG_PACKAGE_kmod-fs-udf is not set
 CONFIG_PACKAGE_kmod-fs-vfat=y
 CONFIG_PACKAGE_kmod-fuse=y
@@ -162,10 +162,10 @@ CONFIG_PACKAGE_kmod-lib-xxhash=y
 CONFIG_PACKAGE_kmod-lib-zstd=y
 # CONFIG_PACKAGE_kmod-mac80211-hwsim is not set
 # CONFIG_PACKAGE_kmod-macremapper is not set
-CONFIG_PACKAGE_kmod-md-mod=y
-CONFIG_PACKAGE_kmod-md-raid0=y
-CONFIG_PACKAGE_kmod-md-raid1=y
-CONFIG_PACKAGE_kmod-md-raid10=y
+# CONFIG_PACKAGE_kmod-md-mod is not set
+# CONFIG_PACKAGE_kmod-md-raid0 is not set
+# CONFIG_PACKAGE_kmod-md-raid1 is not set
+# CONFIG_PACKAGE_kmod-md-raid10 is not set
 # CONFIG_PACKAGE_kmod-mmc-spi is not set
 # CONFIG_PACKAGE_kmod-mt76 is not set
 # CONFIG_PACKAGE_kmod-mt7601u is not set
@@ -278,36 +278,36 @@ CONFIG_PACKAGE_kmod-usb-storage-extras=y
 # CONFIG_PACKAGE_kmod-wl18xx is not set
 # CONFIG_PACKAGE_kmod-wlcore is not set
 CONFIG_PACKAGE_kmod-zram=y
-CONFIG_PACKAGE_ksmbd-server=y
-CONFIG_PACKAGE_libacl=y
+# CONFIG_PACKAGE_ksmbd-server is not set
+# CONFIG_PACKAGE_libacl is not set
 CONFIG_PACKAGE_libatomic=y
-CONFIG_PACKAGE_libavahi-client=y
-CONFIG_PACKAGE_libavahi-dbus-support=y
+# CONFIG_PACKAGE_libavahi-client is not set
+# CONFIG_PACKAGE_libavahi-dbus-support is not set
 CONFIG_PACKAGE_libbz2=y
 CONFIG_PACKAGE_libcap=y
-CONFIG_PACKAGE_libcap-ng=y
-CONFIG_PACKAGE_libdaemon=y
-CONFIG_PACKAGE_libdbus=y
-CONFIG_PACKAGE_libexpat=y
-CONFIG_PACKAGE_libfuse=y
-CONFIG_PACKAGE_libgmp=y
+# CONFIG_PACKAGE_libcap-ng is not set
+# CONFIG_PACKAGE_libdaemon is not set
+# CONFIG_PACKAGE_libdbus is not set
+# CONFIG_PACKAGE_libexpat is not set
+# CONFIG_PACKAGE_libfuse is not set
+# CONFIG_PACKAGE_libgmp is not set
 CONFIG_PACKAGE_libgnutls=y
 CONFIG_PACKAGE_liblzma=y
 CONFIG_PACKAGE_liblzo=y
-CONFIG_PACKAGE_libncurses=y
-CONFIG_PACKAGE_libneon=y
+# CONFIG_PACKAGE_libncurses is not set
+# CONFIG_PACKAGE_libneon is not set
 CONFIG_PACKAGE_libnettle=y
-CONFIG_PACKAGE_libparted=y
-CONFIG_PACKAGE_libpopt=y
-CONFIG_PACKAGE_libreadline=y
+# CONFIG_PACKAGE_libparted is not set
+# CONFIG_PACKAGE_libpopt is not set
+# CONFIG_PACKAGE_libreadline is not set
 CONFIG_PACKAGE_libstdcpp=y
 CONFIG_PACKAGE_libtasn1=y
-CONFIG_PACKAGE_libtirpc=y
+# CONFIG_PACKAGE_libtirpc is not set
 CONFIG_PACKAGE_liburing=y
 CONFIG_PACKAGE_libustream-mbedtls=m
 CONFIG_PACKAGE_libustream-openssl=y
-CONFIG_PACKAGE_libuv=y
-CONFIG_PACKAGE_libwebsockets-full=y
+# CONFIG_PACKAGE_libuv is not set
+# CONFIG_PACKAGE_libwebsockets-full is not set
 CONFIG_PACKAGE_libzstd=y
 CONFIG_PACKAGE_lsblk=y
 # --- Pure FerroOS 4.0 UI & Control Plane (Zero LuCI / Zero iStoreOS) ---
@@ -319,7 +319,7 @@ CONFIG_PACKAGE_zte-pon-core=y
 CONFIG_PACKAGE_zte-pon-tools=y
 CONFIG_PACKAGE_zte-pon-runtime=y
 CONFIG_PACKAGE_zte-sqm-runtime=y
-CONFIG_PACKAGE_zte-iptv-runtime=y
+# CONFIG_PACKAGE_zte-iptv-runtime is not set
 CONFIG_PACKAGE_uhttpd=y
 CONFIG_PACKAGE_openssl-util=y
 # CONFIG_PACKAGE_istoreos-files is not set
@@ -348,13 +348,13 @@ CONFIG_PACKAGE_openssl-util=y
 # CONFIG_PACKAGE_uhttpd-mod-ubus is not set
 # CONFIG_PACKAGE_rpcd-mod-rrdns is not set
 # CONFIG_PACKAGE_rpcd-mod-ucode is not set
-CONFIG_PACKAGE_mdadm=y
+# CONFIG_PACKAGE_mdadm is not set
 CONFIG_PACKAGE_miniupnpd-nftables=y
 # CONFIG_PACKAGE_mt7601u-firmware is not set
 # CONFIG_PACKAGE_mwifiex-pcie-firmware is not set
 # CONFIG_PACKAGE_mwl8k-firmware is not set
 CONFIG_PACKAGE_ntfs3-mount=y
-CONFIG_PACKAGE_parted=y
+# CONFIG_PACKAGE_parted is not set
 # CONFIG_PACKAGE_rs9113-firmware is not set
 # CONFIG_PACKAGE_rt2800-pci-firmware is not set
 # CONFIG_PACKAGE_rt2800-usb-firmware is not set
@@ -380,59 +380,59 @@ CONFIG_PACKAGE_parted=y
 # CONFIG_PACKAGE_rtl8852ce-firmware is not set
 # CONFIG_PACKAGE_rtl8922ae-firmware is not set
 CONFIG_PACKAGE_script-utils=y
-CONFIG_PACKAGE_shadow=y
-CONFIG_PACKAGE_shadow-chage=y
-CONFIG_PACKAGE_shadow-chfn=y
-CONFIG_PACKAGE_shadow-chgpasswd=y
-CONFIG_PACKAGE_shadow-chpasswd=y
-CONFIG_PACKAGE_shadow-chsh=y
-CONFIG_PACKAGE_shadow-common=y
-CONFIG_PACKAGE_shadow-expiry=y
-CONFIG_PACKAGE_shadow-faillog=y
-CONFIG_PACKAGE_shadow-gpasswd=y
-CONFIG_PACKAGE_shadow-groupadd=y
-CONFIG_PACKAGE_shadow-groupdel=y
-CONFIG_PACKAGE_shadow-groupmems=y
-CONFIG_PACKAGE_shadow-groupmod=y
-CONFIG_PACKAGE_shadow-grpck=y
-CONFIG_PACKAGE_shadow-grpconv=y
-CONFIG_PACKAGE_shadow-grpunconv=y
-CONFIG_PACKAGE_shadow-login=y
-CONFIG_PACKAGE_shadow-logoutd=y
-CONFIG_PACKAGE_shadow-newgidmap=y
-CONFIG_PACKAGE_shadow-newgrp=y
-CONFIG_PACKAGE_shadow-newuidmap=y
-CONFIG_PACKAGE_shadow-newusers=y
-CONFIG_PACKAGE_shadow-nologin=y
-CONFIG_PACKAGE_shadow-passwd=y
-CONFIG_PACKAGE_shadow-pwck=y
-CONFIG_PACKAGE_shadow-pwconv=y
-CONFIG_PACKAGE_shadow-pwunconv=y
-CONFIG_PACKAGE_shadow-su=y
-CONFIG_PACKAGE_shadow-useradd=y
-CONFIG_PACKAGE_shadow-userdel=y
-CONFIG_PACKAGE_shadow-usermod=y
-CONFIG_PACKAGE_shadow-utils=y
-CONFIG_PACKAGE_shadow-vipw=y
-CONFIG_PACKAGE_smartd=y
-CONFIG_PACKAGE_smartmontools=y
-CONFIG_PACKAGE_smartmontools-drivedb=y
+# CONFIG_PACKAGE_shadow is not set
+# CONFIG_PACKAGE_shadow-chage is not set
+# CONFIG_PACKAGE_shadow-chfn is not set
+# CONFIG_PACKAGE_shadow-chgpasswd is not set
+# CONFIG_PACKAGE_shadow-chpasswd is not set
+# CONFIG_PACKAGE_shadow-chsh is not set
+# CONFIG_PACKAGE_shadow-common is not set
+# CONFIG_PACKAGE_shadow-expiry is not set
+# CONFIG_PACKAGE_shadow-faillog is not set
+# CONFIG_PACKAGE_shadow-gpasswd is not set
+# CONFIG_PACKAGE_shadow-groupadd is not set
+# CONFIG_PACKAGE_shadow-groupdel is not set
+# CONFIG_PACKAGE_shadow-groupmems is not set
+# CONFIG_PACKAGE_shadow-groupmod is not set
+# CONFIG_PACKAGE_shadow-grpck is not set
+# CONFIG_PACKAGE_shadow-grpconv is not set
+# CONFIG_PACKAGE_shadow-grpunconv is not set
+# CONFIG_PACKAGE_shadow-login is not set
+# CONFIG_PACKAGE_shadow-logoutd is not set
+# CONFIG_PACKAGE_shadow-newgidmap is not set
+# CONFIG_PACKAGE_shadow-newgrp is not set
+# CONFIG_PACKAGE_shadow-newuidmap is not set
+# CONFIG_PACKAGE_shadow-newusers is not set
+# CONFIG_PACKAGE_shadow-nologin is not set
+# CONFIG_PACKAGE_shadow-passwd is not set
+# CONFIG_PACKAGE_shadow-pwck is not set
+# CONFIG_PACKAGE_shadow-pwconv is not set
+# CONFIG_PACKAGE_shadow-pwunconv is not set
+# CONFIG_PACKAGE_shadow-su is not set
+# CONFIG_PACKAGE_shadow-useradd is not set
+# CONFIG_PACKAGE_shadow-userdel is not set
+# CONFIG_PACKAGE_shadow-usermod is not set
+# CONFIG_PACKAGE_shadow-utils is not set
+# CONFIG_PACKAGE_shadow-vipw is not set
+# CONFIG_PACKAGE_smartd is not set
+# CONFIG_PACKAGE_smartmontools is not set
+# CONFIG_PACKAGE_smartmontools-drivedb is not set
 CONFIG_PACKAGE_swap-utils=y
 CONFIG_PACKAGE_tar=y
-CONFIG_PACKAGE_terminfo=y
-CONFIG_PACKAGE_ttyd=y
+# CONFIG_PACKAGE_terminfo is not set
+# CONFIG_PACKAGE_ttyd is not set
 # CONFIG_PACKAGE_wil6210-firmware is not set
 # CONFIG_PACKAGE_wl12xx-firmware is not set
 # CONFIG_PACKAGE_wl18xx-firmware is not set
-CONFIG_PACKAGE_wsdd2=y
+# CONFIG_PACKAGE_wsdd2 is not set
 CONFIG_PACKAGE_xz=y
 CONFIG_PACKAGE_xz-utils=y
 CONFIG_PACKAGE_zram-swap=y
-CONFIG_PACKAGE_zte-iptv-msd=y
-CONFIG_PACKAGE_zte-iptv-omcproxy=y
-CONFIG_PARTED_READLINE=y
+# CONFIG_PACKAGE_zte-iptv-msd is not set
+# CONFIG_PACKAGE_zte-iptv-omcproxy is not set
+# CONFIG_PARTED_READLINE is not set
 CONFIG_ZSTD_OPTIMIZE_O3=y
-CONFIG_shadow-all=y
+# CONFIG_shadow-all is not set
 CONFIG_KERNEL_ZRAM_BACKEND_LZO=y
 # CONFIG_KERNEL_ZRAM_DEF_COMP_LZO is not set
 # CONFIG_KERNEL_ZRAM_DEF_COMP_LZORLE is not set
@@ -586,36 +586,36 @@ CONFIG_PACKAGE_iptables-mod-filter=m
 CONFIG_IMAGEOPT=y
 CONFIG_VERSIONOPT=y
 CONFIG_VERSION_DIST="FerroOS"
-CONFIG_VERSION_CODE="FerroOS-4.3"
+CONFIG_VERSION_CODE="FerroOS-4.3.4"
 CONFIG_VERSION_REPO="https://mirrors.ustc.edu.cn/openwrt/releases/25.12.6"
 CONFIG_VERSION_HOME_URL="https://github.com/Heroicus/ZWRT-G100S-17N3"
 CONFIG_VERSION_BUG_URL="https://github.com/Heroicus/ZWRT-G100S-17N3/issues"
 # CONFIG_VERSION_FILENAMES is not set
 # CONFIG_VERSION_CODE_FILENAMES is not set
 CONFIG_PACKAGE_kmod-i2c-gpio=y
-CONFIG_PACKAGE_strongswan=y
-CONFIG_PACKAGE_strongswan-charon=y
-CONFIG_PACKAGE_strongswan-swanctl=y
-CONFIG_PACKAGE_strongswan-mod-aes=y
-CONFIG_PACKAGE_strongswan-mod-attr=y
-CONFIG_PACKAGE_strongswan-mod-curve25519=y
-CONFIG_PACKAGE_strongswan-mod-gcm=y
-CONFIG_PACKAGE_strongswan-mod-gmp=y
-CONFIG_PACKAGE_strongswan-mod-hmac=y
-CONFIG_PACKAGE_strongswan-mod-kdf=y
-CONFIG_PACKAGE_strongswan-mod-kernel-netlink=y
-CONFIG_PACKAGE_strongswan-mod-pem=y
-CONFIG_PACKAGE_strongswan-mod-pubkey=y
-CONFIG_PACKAGE_strongswan-mod-random=y
-CONFIG_PACKAGE_strongswan-mod-sha1=y
-CONFIG_PACKAGE_strongswan-mod-sha2=y
-CONFIG_PACKAGE_strongswan-mod-socket-default=y
-CONFIG_PACKAGE_strongswan-mod-vici=y
+# CONFIG_PACKAGE_strongswan is not set
+# CONFIG_PACKAGE_strongswan-charon is not set
+# CONFIG_PACKAGE_strongswan-swanctl is not set
+# CONFIG_PACKAGE_strongswan-mod-aes is not set
+# CONFIG_PACKAGE_strongswan-mod-attr is not set
+# CONFIG_PACKAGE_strongswan-mod-curve25519 is not set
+# CONFIG_PACKAGE_strongswan-mod-gcm is not set
+# CONFIG_PACKAGE_strongswan-mod-gmp is not set
+# CONFIG_PACKAGE_strongswan-mod-hmac is not set
+# CONFIG_PACKAGE_strongswan-mod-kdf is not set
+# CONFIG_PACKAGE_strongswan-mod-kernel-netlink is not set
+# CONFIG_PACKAGE_strongswan-mod-pem is not set
+# CONFIG_PACKAGE_strongswan-mod-pubkey is not set
+# CONFIG_PACKAGE_strongswan-mod-random is not set
+# CONFIG_PACKAGE_strongswan-mod-sha1 is not set
+# CONFIG_PACKAGE_strongswan-mod-sha2 is not set
+# CONFIG_PACKAGE_strongswan-mod-socket-default is not set
+# CONFIG_PACKAGE_strongswan-mod-vici is not set
 CONFIG_PACKAGE_jq=y
 CONFIG_PACKAGE_ddnsto=y
-CONFIG_PACKAGE_strongswan-mod-x509=y
-CONFIG_PACKAGE_ferro-ipsec-gw=y
-CONFIG_PACKAGE_cifsmount=y
+# CONFIG_PACKAGE_strongswan-mod-x509 is not set
+# CONFIG_PACKAGE_ferro-ipsec-gw is not set
+# CONFIG_PACKAGE_cifsmount is not set
 CONFIG_PACKAGE_exfat-mkfs=y
 
 # --- F7005MV3: no Wi-Fi, no ZX279201 FTTR companion ---
@@ -628,8 +628,8 @@ CONFIG_TARGET_ROOTFS_INITRAMFS=y
 CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y
 CONFIG_TARGET_INITRAMFS_COMPRESSION_XZ=y
 # CONFIG_PACKAGE_zte-fttrd is not set
-CONFIG_PACKAGE_iwinfo=y
-CONFIG_PACKAGE_libiwinfo=y
+# CONFIG_PACKAGE_iwinfo is not set
+# CONFIG_PACKAGE_libiwinfo is not set
 # CONFIG_PACKAGE_zte-wifi7-runtime is not set
 
 # v4.3 ZMesh controller stack (replaces zte-meshd); no local Wi-Fi/FTTR
@@ -641,3 +641,17 @@ CONFIG_PACKAGE_prplmesh-helper=y
 # CONFIG_PACKAGE_zmesh-agent is not set
 # CONFIG_PACKAGE_zte-meshd is not set
 # CONFIG_PACKAGE_kmod-mt7996e is not set
+
+# --- F7005MV3 v4.3.4 slimming: heavy/low-frequency suites are store-on-demand ---
+# (strongswan/ferro-ipsec-gw, davfs2/cifsmount/ksmbd/wsdd2/avahi+dbus,
+#  smartmontools, mdadm/parted/btrfs/e2fs, shadow, bash/coreutils, ttyd,
+#  zte-iptv-*, iwinfo are unset above; Mesh/zmeshd/prplmesh, store, port
+#  forwarding, DDNS, USB storage basics and PON runtime/tools stay.)
+# CONFIG_PACKAGE_e2fsprogs is not set
+# CONFIG_PACKAGE_resize2fs is not set
+# CONFIG_PACKAGE_tune2fs is not set
+# tcpdump is intentionally kept: prplmesh-helper (Mesh) depends on it.
+# kmod-fs-btrfs/ksmbd/cifs + kmod-fuse stay built-in: store kmods cannot
+# match this custom kernel ABI, so the kernel side must ship in firmware
+# for the store-installed userspace (btrfs-progs/ksmbd/cifsmount/davfs2)
+# to work at all.

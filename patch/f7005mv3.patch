@@ -209,6 +209,82 @@ index 5dfe372..8538edb 100644
  	st->intent.band_steering = true;
  	st->intent.roam_11k = true;
  	st->intent.roam_11v = true;
+diff --git a/package/zte/ferro-web/Makefile b/package/zte/ferro-web/Makefile
+index c06bdfa..3a87322 100644
+--- a/package/zte/ferro-web/Makefile
++++ b/package/zte/ferro-web/Makefile
+@@ -2,7 +2,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ferro-web
+-PKG_VERSION:=4.3
++PKG_VERSION:=4.3.4
+ PKG_RELEASE:=1
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_FILE_DEPENDS:=$(CURDIR)/index.html $(CURDIR)/src $(CURDIR)/scripts $(CURDIR)/files
+diff --git a/package/zte/ferro-web/package.json b/package/zte/ferro-web/package.json
+index 126a855..82d6d38 100644
+--- a/package/zte/ferro-web/package.json
++++ b/package/zte/ferro-web/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "ferro-web",
+-  "version": "4.3.0",
++  "version": "4.3.4",
+   "private": true,
+   "type": "module",
+   "description": "FerroOS 4.0 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
+diff --git a/package/zte/ferro-web/scripts/build.mjs b/package/zte/ferro-web/scripts/build.mjs
+index 8a14afe..cd621f5 100644
+--- a/package/zte/ferro-web/scripts/build.mjs
++++ b/package/zte/ferro-web/scripts/build.mjs
+@@ -9,6 +9,26 @@ import zlib from 'node:zlib';
+ import { execFileSync } from 'node:child_process';
+ import { fileURLToPath } from 'node:url';
+ 
++// Asset cache-busting version: stamped as `?v=<version>` on the HTML entry
++// references and on every relative JS import specifier, so browsers fetch
++// fresh assets after a firmware upgrade while versioned URLs can be cached
++// immutably (ferro-apid serves HTML no-cache + versioned assets immutable).
++// Override at build time with FERRO_ASSET_VERSION (e.g. a build number).
++const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.3.4').replace(/[^A-Za-z0-9._-]/g, '');
++
++function stampAssetVersion(rel, text) {
++  if (rel.endsWith('.html')) {
++    return text.replace(/(href|src)="(\.\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${ASSET_VERSION}"`);
++  }
++  if (rel.endsWith('.js') || rel.endsWith('.mjs')) {
++    return text.replace(
++      /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.\.?\/[^'"]+?\.js)\2/g,
++      `$1$2$3?v=${ASSET_VERSION}$2`,
++    );
++  }
++  return text;
++}
++
+ const __dirname = path.dirname(fileURLToPath(import.meta.url));
+ const WEB_ROOT = path.resolve(__dirname, '..');
+ const SRC_DIR = path.join(WEB_ROOT, 'src');
+@@ -422,11 +442,11 @@ function build(outDir) {
+     let outBuf = rawBuf;
+ 
+     if (ext === '.js' || ext === '.mjs') {
+-      outBuf = Buffer.from(minifyJs(rawBuf.toString('utf8')), 'utf8');
++      outBuf = Buffer.from(stampAssetVersion(item.rel, minifyJs(rawBuf.toString('utf8'))), 'utf8');
+     } else if (ext === '.css') {
+       outBuf = Buffer.from(minifyCss(rawBuf.toString('utf8')), 'utf8');
+     } else if (ext === '.html') {
+-      outBuf = Buffer.from(minifyHtml(rawBuf.toString('utf8')), 'utf8');
++      outBuf = Buffer.from(stampAssetVersion(item.rel, minifyHtml(rawBuf.toString('utf8'))), 'utf8');
+     }
+ 
+     const dstPath = path.join(outDir, item.rel);
+@@ -501,4 +521,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
+   build(parseOutDir(process.argv.slice(2)));
+ }
+ 
+-export { build, minifyCss, minifyJs, minifyHtml, FIRST_SCREEN_BUDGET_BYTES, FULL_SITE_BUDGET_BYTES };
++export { build, minifyCss, minifyJs, minifyHtml, stampAssetVersion, ASSET_VERSION, FIRST_SCREEN_BUDGET_BYTES, FULL_SITE_BUDGET_BYTES };
 diff --git a/package/zte/ferro-web/src/lib/icons.js b/package/zte/ferro-web/src/lib/icons.js
 index 8c8f299..d0295c4 100644
 --- a/package/zte/ferro-web/src/lib/icons.js
@@ -435,6 +511,37 @@ index fc6e390..45cc428 100644
    { domain: 'security', domainTitle: '安全与代理', route: 'security/proxy', title: '全局代理 (IPsec 硬件加速 / Sing-box / Xray / Mihomo)', keywords: '全局 代理 梯子 ipsec 分流 sing-box xray mihomo tproxy' },
    { domain: 'security', domainTitle: '安全与代理', route: 'security/vpn', title: 'VPN 组网 (WireGuard / IPsec)', keywords: 'vpn wireguard ipsec 隧道 异地组网' },
    { domain: 'security', domainTitle: '安全与代理', route: 'security/firewall', title: '防火墙与自定义规则', keywords: '防火墙 规则 端口 放行 拦截' },
+diff --git a/package/zte/ferro-web/src/shell/app-shell.js b/package/zte/ferro-web/src/shell/app-shell.js
+index 3e62f7c..b116435 100644
+--- a/package/zte/ferro-web/src/shell/app-shell.js
++++ b/package/zte/ferro-web/src/shell/app-shell.js
+@@ -442,7 +442,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+       sbModelEl.textContent = board.model;
+     }
+     if (sbUptimeEl) {
+-      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.3';
++      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.3.4';
+       if (sbUptimeEl.textContent !== upTxt) sbUptimeEl.textContent = upTxt;
+     }
+   }
+@@ -471,7 +471,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+       { class: 'sb-brand' },
+       renderBrandLogoSvg(),
+       h('strong', null, 'FerroOS'),
+-      h('span', { class: 'sb-ver' }, '4.3')
++      h('span', { class: 'sb-ver' }, '4.3.4')
+     );
+ 
+     const groups = [
+@@ -549,7 +549,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+     }
+ 
+     sbModelEl = h('b', null, board.model);
+-    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.3');
++    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.3.4');
+     const deviceCard = h(
+       'div',
+       { class: 'sb-device-wrap' },
 diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
 index ee25535..2f206eb 100644
 --- a/package/zte/ferro-web/src/views/clients/index.js
@@ -733,7 +840,7 @@ index 86e88e1..8ea3552 100644
      }).catch(() => {});
      subscribeLive(ctx, wrap, 'overview', (st, ch) => {
 diff --git a/package/zte/ferro-web/src/views/security/index.js b/package/zte/ferro-web/src/views/security/index.js
-index 3fb6dee..85d8404 100644
+index 3fb6dee..7cee454 100644
 --- a/package/zte/ferro-web/src/views/security/index.js
 +++ b/package/zte/ferro-web/src/views/security/index.js
 @@ -336,7 +336,7 @@ async function renderFirewallView(ctx) {
@@ -741,11 +848,47 @@ index 3fb6dee..85d8404 100644
  
      const swF = mkSwitch('软件流量卸载', '内核快速转发', def.sw, (c) => { if (!c) hwF.chk.checked = false; }, rp);
 -    const hwF = mkSwitch('NPU 硬件加速卸载', '卸载至 ZX279133 硬件流表', def.hw, (c) => { if (c) swF.chk.checked = true; }, rp);
-+    const hwF = mkSwitch('NPU 硬件加速卸载', '卸载至 ZX279133 硬件流表；端口映射流自动走软件转发，不受影响', def.hw, (c) => { if (c) swF.chk.checked = true; }, rp);
++    const hwF = mkSwitch('NPU 硬件加速卸载', '卸载至 ZX279133 硬件流表（含端口映射流）', def.hw, (c) => { if (c) swF.chk.checked = true; }, rp);
      const synS = mkSwitch('SYN Flood 防护', '拦截半连接泛洪', def.syn, null, rp);
      const fcS = mkSwitch('FullCone 锥形 NAT', '提升联机与 P2P 穿透', def.fc, null, rp);
      const inS = mkSelect(POLICY_OPTS, def.input, { disabled: rp });
-@@ -499,7 +499,18 @@ async function renderNatView(ctx) {
+@@ -351,6 +351,26 @@ async function renderFirewallView(ctx) {
+       }, h('div', { class: 'grid-2' }, hwF.row, swF.row, synS.row, fcS.row), fgrid(mkField('默认入站', inS), mkField('默认出站', outS), mkField('默认转发', fwdS)), spread(muted('过滤规则优先于流表准入执行。'), saveB)))
+       : renderLoadError('防火墙策略加载失败', fwRes.reason, reload);
+ 
++    // Hardware-offload health: installed vs rejected flow directions from
++    // /proc/net/nf_flowtable_hw (read-only). Yellow when most eligible
++    // flows are rejected, i.e. the switch is on but acceleration is not.
++    const hh = fw?.hw_offload_health || null;
++    const hhCard = !hh ? null : renderCard(
++      mkHead(headB('硬件卸载健康', !hh.available ? 'muted' : hh.warn ? 'warn' : 'ok',
++        !hh.available ? '不可用' : `已加速 ${hh.installed ?? 0} / 被拒 ${hh.unsupported ?? 0}`)),
++      !hh.available
++        ? muted('内核未提供 /proc/net/nf_flowtable_hw，无法统计硬件流表状态。')
++        : stk(
++          h('div', { style: hh.warn ? { color: 'var(--amber)' } : null },
++            `已加速 ${hh.installed ?? 0} 条方向，被拒 ${hh.unsupported ?? 0} 条（占可卸载 ${hh.unsupported_pct ?? 0}%）` +
++            (hh.retry ? `，重试中 ${hh.retry} 条` : '') +
++            (hh.warn ? '。被拒占比高，硬件卸载可能未真正生效，请检查 WAN 口与拨号方式。' : '。')),
++          ...(Array.isArray(hh.top_reasons) && hh.top_reasons.length
++            ? [muted(`主要被拒原因：${hh.top_reasons.map((r) => `${r.reason}（${r.count}）`).join('；')}`)]
++            : []),
++        ),
++    );
++
+     const subHost = stk();
+     const paintSub = () => {
+       clearEl(subHost);
+@@ -403,7 +423,7 @@ async function renderFirewallView(ctx) {
+       }
+     };
+     paintSub();
+-    return stk(kpiRow, gCard, subHost);
++    return stk(kpiRow, hhCard, gCard, subHost);
+   });
+   await refresh();
+   return host;
+@@ -499,7 +519,18 @@ async function renderNatView(ctx) {
      const dmzB = subBtn('保存 DMZ', rp);
      const saveDmz = async (enabled, ip) => { await ctx.api.post(`${SEC_API}nat`, { action: 'set_dmz', enabled, dest_ip: ip, src_zone: dmzZ }, LONG_OPTS); ctx.store.toast(enabled ? `DMZ 已指向 ${ip}` : 'DMZ 已关闭', 'ok'); await reload(); };
  
@@ -765,6 +908,53 @@ index 3fb6dee..85d8404 100644
        rowBox(8, h('strong', null, 'DMZ 宿主机（高级 · 全端口暴露）'), renderBadge(dmzEn ? 'warn' : 'muted', dmzEn ? `已暴露 · ${dmzIp || '--'}` : '已关闭')),
        h('form', {
          class: 'stack',
+diff --git a/package/zte/ferro-web/src/views/services/index.js b/package/zte/ferro-web/src/views/services/index.js
+index d088a6c..51969c4 100644
+--- a/package/zte/ferro-web/src/views/services/index.js
++++ b/package/zte/ferro-web/src/views/services/index.js
+@@ -11,7 +11,7 @@ import { renderPortalTab, renderPppoeServerTab } from '../security/gateway.js';
+ 
+ const SUBS = new Set(['dhcp', 'dns', 'lan', 'access', 'ddns', 'storage', 'tools']);
+ const S = '/api/services/';
+-const API = { dhcp: `${S}dhcp`, dns: `${S}dns`, lan: `${S}lan`, rt: `${S}routes`, ddns: `${S}ddns`, upnp: `${S}upnp`, st: `${S}storage`, ft: `${S}filetransfer`, tl: `${S}tools`, ifs: '/api/wan/interfaces' };
++const API = { dhcp: `${S}dhcp`, dns: `${S}dns`, lan: `${S}lan`, rt: `${S}routes`, ddns: `${S}ddns`, upnp: `${S}upnp`, st: `${S}storage`, ft: `${S}filetransfer`, tl: `${S}tools`, ifs: '/api/wan/interfaces', guard: '/api/wan/public-ip-guard' };
+ const DNS_PRE = [['阿里', '223.5.5.5'], ['腾讯', '119.29.29.29'], ['114DNS', '114.114.114.114'], ['Cloudflare', '1.1.1.1']];
+ const DDNS_SVCS = ['cloudflare.com-v4', 'alidns.com', 'dnspod.cn', 'duckdns.org', 'no-ip.com', 'dynv6.com'];
+ const LTO = { timeoutMs: 60000 }, STO = { timeoutMs: 30000 };
+@@ -455,7 +455,7 @@ async function renderAccess(c, vs) {
+ // 5. DDNS & UPnP
+ // ============================================================================
+ async function renderDdns(c, rel) {
+-  const [[dOk, dd], [uOk, up]] = await getAll(c, API.ddns, API.upnp);
++  const [[dOk, dd], [uOk, up], [gOk, gd]] = await getAll(c, API.ddns, API.upnp, API.guard);
+   const list = dOk ? arr(dd.services || dd.entries) : [], ls = uOk ? arr(up.leases) : [], uOn = uOk && Boolean(up.enabled);
+ 
+   function openDdns(ex = null) {
+@@ -485,7 +485,24 @@ async function renderDdns(c, rel) {
+   let uBusy = false;
+   const togU = busy(c, async () => { if (uBusy) return; uBusy = true; try { await post(c, API.upnp, { enabled: !uOn }, { ok: uOn ? 'UPnP 已停用' : 'UPnP 已启用', rel }); } finally { uBusy = false; } }, () => up.installed === false);
+ 
++  // Public-IP guard: redial PPPoE when the WAN address is CGNAT/private.
++  const gCfg = (gOk && gd.config) || {}, gSt = (gOk && gd.status) || {};
++  const kindLbl = { public: '公网', cgnat: 'CGNAT 大内网', private: '内网', reserved: '保留段', unknown: '未知' }[gSt.kind] || '未知';
++  const gEn = chk(gCfg.enabled !== false), gInt = num(gCfg.interval_sec ?? 300, 60, 3600),
++    gCool = num(gCfg.cooldown_sec ?? 600, 60, 86400), gMax = num(gCfg.max_redials_per_hour ?? 3, 0, 12);
++  const gSave = aBtn(c, '保存守护设置', busy(c, async () => {
++    const iv = Number(gInt.value), cv = Number(gCool.value), mv = Number(gMax.value);
++    if (!(iv >= 60 && iv <= 3600) || !(cv >= 60 && cv <= 86400) || !(mv >= 0 && mv <= 12)) { msg(c, '参数超出范围', 'warn'); return; }
++    await post(c, API.guard, { enabled: gEn.checked, interval_sec: iv, cooldown_sec: cv, max_redials_per_hour: mv, interface: gCfg.interface || '' }, { ok: '公网 IP 守护已保存', rel });
++  }), { cls: PRI });
++  const guardCard = gOk ? card('公网 IP 守护', bg(gSt.kind === 'public' ? 'ok' : gCfg.enabled === false ? 'muted' : 'warn', `WAN ${kindLbl}`), gSave,
++    mt(`定期检测 WAN IPv4 类型，非公网（CGNAT/内网）时自动重拨 PPPoE；冷却与每小时上限防频繁重拨。当前接口 ${gSt.iface || '--'}（${gSt.proto || '--'}），上次动作 ${gSt.last_action || '--'}，累计重拨 ${gSt.total_redials ?? 0} 次。`),
++    sw('启用守护', '默认开启，保守参数', gEn),
++    gr(fi('检测间隔（秒）', gInt), fi('重拨冷却（秒）', gCool), fi('每小时最多重拨', gMax))
++  ) : errC('公网 IP 守护', gd, rel);
++
+   return st(
++    guardCard,
+     dOk ? card('DDNS 动态域名', bg('muted', `${list.length} 项`), aBtn(c, '+ 新增 DDNS', () => openDdns(null), { cls: PRI }),
+       dd.installed === false ? al('warn', '未安装 ddns-scripts', '请先在软件商店安装。') : null,
+       tbl([
 diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
 index 66e9aae..b50246e 100644
 --- a/package/zte/ferro-web/src/views/system/index.js
@@ -1079,6 +1269,19 @@ index 53291ac..68d1577 100644
              rChk
            ),
            fdbChk ? renderSwitchRow('跨节点转发表清理', '终端切换节点后立即清理旧转发表项，避免短暂丢包', fdbChk) : null,
+diff --git a/package/zte/zte-core/Makefile b/package/zte/zte-core/Makefile
+index 1983fde..2ad33af 100644
+--- a/package/zte/zte-core/Makefile
++++ b/package/zte/zte-core/Makefile
+@@ -2,7 +2,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=zte-core
+-PKG_VERSION:=4.3
++PKG_VERSION:=4.3.4
+ PKG_RELEASE:=1
+ PKG_LICENSE:=GPL-2.0-only
+ 
 diff --git a/package/zte/zte-core/src/sqm_ctl.c b/package/zte/zte-core/src/sqm_ctl.c
 index 66d08f4..7771a4a 100644
 --- a/package/zte/zte-core/src/sqm_ctl.c
@@ -1105,6 +1308,50 @@ index 203de27..9b7473f 100644
  		return true;
  
  	if (is_dsa && strchr(ifname, '.') == NULL) {
+diff --git a/package/zte/zte-pon-tools/Makefile b/package/zte/zte-pon-tools/Makefile
+index bf6da7c..e2d5642 100644
+--- a/package/zte/zte-pon-tools/Makefile
++++ b/package/zte/zte-pon-tools/Makefile
+@@ -59,8 +59,9 @@ define Build/Compile
+ endef
+ 
+ define Package/zte-pon-core/install
+-	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/init.d $(1)/etc/uci-defaults \
++	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/hotplug.d/net $(1)/etc/init.d $(1)/etc/uci-defaults \
+ 		$(1)/lib/preinit $(1)/lib/upgrade/keep.d $(1)/usr/bin $(1)/usr/sbin
++	$(INSTALL_BIN) ./files/98-zte-pond-link $(1)/etc/hotplug.d/net/98-zte-pond-link
+ 	$(INSTALL_CONF) ./files/pon.config $(1)/etc/config/pon
+ 	$(INSTALL_DATA) ./files/zte-pon-tools.keep $(1)/lib/upgrade/keep.d/zte-pon-tools
+ 	$(INSTALL_BIN) ./files/zte-pon-mac.init $(1)/etc/init.d/zte-pon-mac
+diff --git a/package/zte/zte-pon-tools/files/98-zte-pond-link b/package/zte/zte-pon-tools/files/98-zte-pond-link
+new file mode 100755
+index 0000000..a27233c
+--- /dev/null
++++ b/package/zte/zte-pon-tools/files/98-zte-pond-link
+@@ -0,0 +1,23 @@
++#!/bin/sh
++# SPDX-License-Identifier: GPL-2.0-only
++# F7005MV3 wired mode: zte-pond is gated off when the PON port has no link
++# at boot. If the PON netdev (re)appears with carrier, start the daemon.
++# Manual override remains: uci set pon.main.force_start=1 + restart.
++
++[ "$ACTION" = "add" ] || [ "$ACTION" = "move" ] || exit 0
++DEV="${DEVICENAME:-${INTERFACE:-}}"
++[ -n "$DEV" ] || exit 0
++grep -qE 'zte,(f7005mv3|zxhn-f7005mv3)' /proc/device-tree/compatible 2>/dev/null || exit 0
++[ -x /etc/init.d/zte-pond ] || exit 0
++
++case "$DEV" in
++	pon|pon0|line0) ;;
++	*)
++		[ "$(uci -q get pon.main.device 2>/dev/null || true)" = "$DEV" ] || exit 0
++		;;
++esac
++
++[ "$(cat "/sys/class/net/$DEV/carrier" 2>/dev/null || echo 0)" = "1" ] || exit 0
++pgrep -f '/usr/sbin/zte-pond' >/dev/null 2>&1 && exit 0
++/etc/init.d/zte-pond start >/dev/null 2>&1 || true
++exit 0
 diff --git a/package/zte/zte-pon-tools/files/99_09_zte_onu_diag b/package/zte/zte-pon-tools/files/99_09_zte_onu_diag
 index 3d541f5..e4b5a0d 100644
 --- a/package/zte/zte-pon-tools/files/99_09_zte_onu_diag
@@ -1143,6 +1390,51 @@ index 53d5c68..2df014c 100755
  		/sys/bus/platform/drivers/zx279133-pon/*/net/*; do
  		[ -d "$p" ] && printf '%s\n' "${p##*/}"
  	done
+diff --git a/package/zte/zte-pon-tools/files/zte-pond.init b/package/zte/zte-pon-tools/files/zte-pond.init
+index e994d56..bdfc2fa 100755
+--- a/package/zte/zte-pon-tools/files/zte-pond.init
++++ b/package/zte/zte-pon-tools/files/zte-pond.init
+@@ -28,6 +28,25 @@ bring_pon_netdev_up() {
+ 	fi
+ }
+ 
++# F7005MV3 wired-router mode: when the PON port has no link and no network
++# interface references the PON device, the OMCI daemon has nothing to do.
++# Conservative: only this board, only with a readable carrier=0, and a
++# manual override (`uci set pon.main.force_start=1`, then restart) always
++# wins. Other boards keep the historical always-start behaviour.
++pon_link_absent_wired_mode() {
++	local dev="$1" carrier
++	grep -qE 'zte,(f7005mv3|zxhn-f7005mv3)' /proc/device-tree/compatible 2>/dev/null || return 1
++	[ "$(uci -q get pon.main.force_start 2>/dev/null || echo 0)" = "1" ] && return 1
++	[ -n "$dev" ] && [ -r "/sys/class/net/$dev/carrier" ] || return 1
++	carrier="$(cat "/sys/class/net/$dev/carrier" 2>/dev/null || echo 1)"
++	[ "$carrier" = "0" ] || return 1
++	# Any UCI network reference to the PON device means PON is in use.
++	if uci -q show network 2>/dev/null | grep -Eq "^(network\.[^.]+\.(device|ports|ifname)=.*(^|[[:space:]'])${dev}([[:space:]']|$))"; then
++		return 1
++	fi
++	return 0
++}
++
+ has_pon_hardware() {
+ 	[ -d /sys/firmware/devicetree/base/soc/ethernet@19000000/pon ] || \
+ 	[ -d /sys/firmware/devicetree/base/soc/nppt@19000000/pon ] || \
+@@ -120,6 +139,14 @@ start_service() {
+ 		return 0
+ 	fi
+ 
++	# Bring the netdev up first so carrier is readable; leaving it up in
++	# wired mode is harmless and lets a later fiber plug be detected.
++	bring_pon_netdev_up "$pon_dev"
++	if pon_link_absent_wired_mode "$pon_dev"; then
++		logger -t zte-pond -p daemon.info "no PON link on $pon_dev (wired mode); OMCI daemon not started. Force with: uci set pon.main.force_start=1; uci commit pon; /etc/init.d/zte-pond restart"
++		return 0
++	fi
++
+ 	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" != zte,g100p-17n6 ] || n6=1
+ 	auto_cal="$(uci -q get pon.main.auto_calibrate || echo 1)"
+ 	if [ "${ZTE_PON_ALREADY_APPLIED:-0}" != 1 ] && [ "$auto_cal" = "1" ] &&
 diff --git a/package/zte/zte-pon-tools/src/ponctl.c b/package/zte/zte-pon-tools/src/ponctl.c
 index 3d93e3c..dccb56c 100644
 --- a/package/zte/zte-pon-tools/src/ponctl.c
@@ -1217,9 +1509,51 @@ index d5dc557..b3f8243 100644
                  continue;
              }
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
-index 74518dc..03f650c 100644
+index 74518dc..2eecff2 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops.rs
+@@ -83,7 +83,7 @@ fn is_live_openwrt_sysroot(sysroot: Option<&Path>) -> bool {
+ }
+ 
+ /// Live-hardware gate for handlers whose signature receives `tx_state_dir` rather than `sysroot`.
+-fn is_live_openwrt_for_tx(tx_state_dir: &Path) -> bool {
++pub(crate) fn is_live_openwrt_for_tx(tx_state_dir: &Path) -> bool {
+     !cfg!(test)
+         && crate::live_hw::is_live_openwrt(tx_state_dir)
+         && Path::new("/etc/config").is_dir()
+@@ -144,12 +144,12 @@ fn cidr_prefix_to_netmask(prefix: u32) -> Option<String> {
+     ))
+ }
+ 
+-fn extract_json_u64_flex(body: &str, key: &str) -> Option<u64> {
++pub(crate) fn extract_json_u64_flex(body: &str, key: &str) -> Option<u64> {
+     extract_json_u64(body, key)
+         .or_else(|| extract_json_string(body, key).and_then(|s| s.trim().parse::<u64>().ok()))
+ }
+ 
+-fn extract_json_bool_flex(body: &str, key: &str) -> Option<bool> {
++pub(crate) fn extract_json_bool_flex(body: &str, key: &str) -> Option<bool> {
+     if let Some(b) = extract_json_bool(body, key) {
+         return Some(b);
+     }
+@@ -254,7 +254,7 @@ fn run_uci_cmd(args: &[&str]) -> Result<String, String> {
+     Ok(stdout.trim().to_string())
+ }
+ 
+-fn uci_set(key: &str, val: &str) -> Result<(), String> {
++pub(crate) fn uci_set(key: &str, val: &str) -> Result<(), String> {
+     let clean = sanitize_uci_val(val)?;
+     let arg = format!("{key}={clean}");
+     run_uci_cmd(&["set", &arg]).map(|_| ())
+@@ -270,7 +270,7 @@ fn uci_delete_quiet(key: &str) {
+     let _ = crate::live_hw::run_cmd_capture_timeout(uci_bin(), &["-q", "delete", key], 2000);
+ }
+ 
+-fn uci_commit_and_reload(pkg: &str, reload_cmds: &[(&str, &[&str])]) -> Result<(), String> {
++pub(crate) fn uci_commit_and_reload(pkg: &str, reload_cmds: &[(&str, &[&str])]) -> Result<(), String> {
+     run_uci_cmd(&["commit", pkg])?;
+     for (prog, args) in reload_cmds {
+         if Path::new(prog).exists() {
 @@ -280,7 +280,7 @@ fn uci_commit_and_reload(pkg: &str, reload_cmds: &[(&str, &[&str])]) -> Result<(
                  .stdin(Stdio::null())
                  .stdout(Stdio::null())
@@ -1229,7 +1563,19 @@ index 74518dc..03f650c 100644
          }
      }
      Ok(())
-@@ -1055,6 +1055,48 @@ pub fn handle_security_nat_get(
+@@ -641,6 +641,11 @@ pub fn handle_security_firewall_get(
+         w.end_obj();
+     }
+     w.end_arr();
++    // v4.3.4: hardware-offload health (read-only proc summary; degrades to
++    // available=false when the kernel proc entry is absent).
++    w.key_obj("hw_offload_health");
++    crate::health_guard::read_hw_offload_health(sysroot).write_json(&mut w);
++    w.end_obj();
+     w.key("receipt");
+     receipt.write_json(&mut w);
+     w.end_obj();
+@@ -1055,6 +1060,48 @@ pub fn handle_security_nat_get(
      w.kv_str("dest_ip", &dmz_dest_ip);
      w.kv_str("src_zone", &dmz_src_zone);
      w.end_obj();
@@ -1278,7 +1624,7 @@ index 74518dc..03f650c 100644
      w.key_arr("redirects");
      for r in &redirects {
          w.begin_obj();
-@@ -1354,6 +1396,8 @@ pub fn handle_security_nat_post(
+@@ -1354,6 +1401,8 @@ pub fn handle_security_nat_post(
                  };
                  uci_set(&format!("{sec_ref}.name"), &name)?;
                  uci_set(&format!("{sec_ref}.target"), "DNAT")?;
@@ -1287,6 +1633,932 @@ index 74518dc..03f650c 100644
                  uci_set(&format!("{sec_ref}.src"), &src)?;
                  uci_set(&format!("{sec_ref}.dest"), &dest)?;
                  uci_set(&format!("{sec_ref}.proto"), &proto)?;
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/health_guard.rs b/package/zte/zte-rs/crates/ferro-apid/src/health_guard.rs
+new file mode 100644
+index 0000000..b0c558b
+--- /dev/null
++++ b/package/zte/zte-rs/crates/ferro-apid/src/health_guard.rs
+@@ -0,0 +1,908 @@
++// SPDX-License-Identifier: GPL-2.0-only
++//! v4.3.4 health guards (F7005MV3):
++//! - Hardware-offload health: read-only summary of `/proc/net/nf_flowtable_hw`
++//!   (installed vs unsupported flow directions + top rejection reasons) so a
++//!   silently ineffective NPU offload is visible in the Web UI instead of only
++//!   via SSH dumps. Missing proc file degrades gracefully (`available=false`).
++//! - Public-IP guard: periodically classify the WAN IPv4 address
++//!   (public / CGNAT 100.64.0.0/10 / private / reserved). When a PPPoE WAN
++//!   holds a non-public address, redial it (`ifup <iface>`, interface picked
++//!   by the same netifd enumeration as the NAT diagnosis, never hardcoded)
++//!   subject to a cooldown and an hourly redial cap. Only the address *kind*
++//!   and timestamps are logged/stored, never the address itself.
++
++use std::collections::BTreeMap;
++use std::fs;
++use std::io::Read;
++use std::net::Ipv4Addr;
++use std::path::{Path, PathBuf};
++use std::process::{Command, Stdio};
++
++use zte_sys::json::JsonWriter;
++use zte_sys::libc_ffi::realtime_sec;
++
++use crate::domains_net::{
++    build_read_receipt, build_write_receipt, fetch_live_ubus_interfaces, load_tsv_map,
++    parse_uci_file, save_tsv_map, write_board_header,
++};
++use crate::domains_ops::{
++    extract_json_bool_flex, extract_json_u64_flex, is_live_openwrt_for_tx, uci_commit_and_reload,
++    uci_set,
++};
++use crate::http::{extract_json_string, HttpRequest, HttpResponse};
++use crate::receipt::HwProgrammed;
++use crate::snapshot::{resolve_in_sysroot, BoardCapabilities};
++
++// ---------------------------------------------------------------------------
++// Hardware offload health (`/proc/net/nf_flowtable_hw`)
++// ---------------------------------------------------------------------------
++
++const HW_PROC_PATH: &str = "/proc/net/nf_flowtable_hw";
++const HW_PROC_READ_CAP: u64 = 2 * 1024 * 1024;
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct HwOffloadHealth {
++    pub available: bool,
++    pub truncated: bool,
++    /// Total flow-direction lines parsed.
++    pub total_dirs: u64,
++    pub installed: u64,
++    pub unsupported: u64,
++    pub retry: u64,
++    pub quarantined: u64,
++    pub removed: u64,
++    pub untried: u64,
++    pub disabled: u64,
++    pub other: u64,
++    /// (reason, count) for unsupported directions, most frequent first (max 5).
++    pub top_reasons: Vec<(String, u64)>,
++}
++
++impl HwOffloadHealth {
++    /// Directions that were actually eligible for hardware offload.
++    pub fn eligible(&self) -> u64 {
++        self.installed + self.unsupported
++    }
++
++    /// Unsupported share of eligible directions, percent (0 when none).
++    pub fn unsupported_pct(&self) -> u64 {
++        let denom = self.eligible();
++        if denom == 0 {
++            0
++        } else {
++            self.unsupported.saturating_mul(100) / denom
++        }
++    }
++
++    /// Yellow-warning condition: most eligible flows are being rejected.
++    pub fn warn(&self) -> bool {
++        self.available && self.unsupported >= 5 && self.unsupported_pct() >= 50
++    }
++
++    pub fn write_json(&self, w: &mut JsonWriter) {
++        w.kv_bool("available", self.available);
++        w.kv_bool("truncated", self.truncated);
++        w.kv_u64("total_dirs", self.total_dirs);
++        w.kv_u64("installed", self.installed);
++        w.kv_u64("unsupported", self.unsupported);
++        w.kv_u64("retry", self.retry);
++        w.kv_u64("quarantined", self.quarantined);
++        w.kv_u64("removed", self.removed);
++        w.kv_u64("untried", self.untried);
++        w.kv_u64("disabled", self.disabled);
++        w.kv_u64("eligible", self.eligible());
++        w.kv_u64("unsupported_pct", self.unsupported_pct());
++        w.kv_bool("warn", self.warn());
++        w.key_arr("top_reasons");
++        for (reason, count) in &self.top_reasons {
++            w.begin_obj();
++            w.kv_str("reason", reason);
++            w.kv_u64("count", *count);
++            w.end_obj();
++        }
++        w.end_arr();
++    }
++
++    pub fn to_json_string(&self) -> String {
++        let mut w = JsonWriter::with_capacity(512);
++        w.begin_obj();
++        self.write_json(&mut w);
++        w.end_obj();
++        w.into_string()
++    }
++}
++
++/// Extract `state=<word>` from one proc line.
++fn line_state(line: &str) -> Option<&str> {
++    let pos = line.find("state=")?;
++    let rest = &line[pos + "state=".len()..];
++    let end = rest
++        .find(|c: char| c.is_ascii_whitespace())
++        .unwrap_or(rest.len());
++    Some(&rest[..end])
++}
++
++/// Extract `reason="..."` (seq_escape output) from one proc line.
++fn line_reason(line: &str) -> String {
++    let Some(pos) = line.find("reason=\"") else {
++        return String::new();
++    };
++    let rest = &line[pos + "reason=\"".len()..];
++    let mut out = String::new();
++    let mut chars = rest.chars();
++    while let Some(c) = chars.next() {
++        match c {
++            '"' => break,
++            '\\' => match chars.next() {
++                Some(n @ ('"' | '\\')) => out.push(n),
++                Some('n') => out.push(' '),
++                Some('t') => out.push(' '),
++                Some('r') => {}
++                Some(other) => {
++                    out.push('\\');
++                    out.push(other);
++                }
++                None => break,
++            },
++            _ => out.push(c),
++        }
++        if out.len() >= 160 {
++            break;
++        }
++    }
++    out.trim().to_string()
++}
++
++/// Parse the kernel proc dump. Each flow contributes up to two lines
++/// (`dir=original` / `dir=reply`) with `state=` and `reason="..."` fields
++/// (see `nf_flow_offload_hw_show` in the flowtable lifecycle patch).
++pub fn parse_nf_flowtable_hw(raw: &str) -> HwOffloadHealth {
++    let mut h = HwOffloadHealth {
++        available: true,
++        ..Default::default()
++    };
++    let mut reasons: BTreeMap<String, u64> = BTreeMap::new();
++    for line in raw.lines() {
++        let Some(state) = line_state(line) else {
++            continue;
++        };
++        h.total_dirs += 1;
++        match state {
++            "installed" => h.installed += 1,
++            "unsupported" => {
++                h.unsupported += 1;
++                let reason = line_reason(line);
++                let key = if reason.is_empty() {
++                    "(no reason)".to_string()
++                } else {
++                    reason
++                };
++                *reasons.entry(key).or_insert(0) += 1;
++            }
++            "retry" => h.retry += 1,
++            "quarantined" => h.quarantined += 1,
++            "removed" => h.removed += 1,
++            "untried" => h.untried += 1,
++            "disabled" => h.disabled += 1,
++            _ => h.other += 1,
++        }
++    }
++    let mut top: Vec<(String, u64)> = reasons.into_iter().collect();
++    top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
++    top.truncate(5);
++    h.top_reasons = top;
++    h
++}
++
++/// Read + summarize the proc file. Any failure (missing file on kernels
++/// without the proc entry, permission, …) yields `available=false`.
++pub fn read_hw_offload_health(sysroot: Option<&Path>) -> HwOffloadHealth {
++    let path = resolve_in_sysroot(sysroot, HW_PROC_PATH);
++    let Ok(file) = fs::File::open(&path) else {
++        return HwOffloadHealth::default();
++    };
++    let mut buf = Vec::new();
++    let mut limited = file.take(HW_PROC_READ_CAP + 1);
++    if limited.read_to_end(&mut buf).is_err() {
++        return HwOffloadHealth::default();
++    }
++    let truncated = buf.len() as u64 > HW_PROC_READ_CAP;
++    if truncated {
++        buf.truncate(HW_PROC_READ_CAP as usize);
++    }
++    let raw = String::from_utf8_lossy(&buf);
++    let mut h = parse_nf_flowtable_hw(&raw);
++    h.truncated = truncated;
++    h
++}
++
++// ---------------------------------------------------------------------------
++// Public-IP guard
++// ---------------------------------------------------------------------------
++
++pub const WAN_GUARD_CONFIG_PATH: &str = "/etc/config/wan_guard";
++pub const WAN_GUARD_STATE_PATH: &str = "/tmp/wan-guard.state";
++/// First check delay after daemon start, letting PPPoE settle after boot.
++pub const WAN_GUARD_BOOT_DELAY_SEC: u64 = 120;
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct WanGuardConfig {
++    pub enabled: bool,
++    pub interval_sec: u64,
++    pub cooldown_sec: u64,
++    pub max_redials_per_hour: u64,
++    /// Optional explicit netifd interface name; empty = auto-detect.
++    pub interface: String,
++}
++
++impl Default for WanGuardConfig {
++    fn default() -> Self {
++        Self {
++            enabled: true,
++            interval_sec: 300,
++            cooldown_sec: 600,
++            max_redials_per_hour: 3,
++            interface: String::new(),
++        }
++    }
++}
++
++impl WanGuardConfig {
++    fn clamped(mut self) -> Self {
++        self.interval_sec = self.interval_sec.clamp(60, 3600);
++        self.cooldown_sec = self.cooldown_sec.clamp(60, 86_400);
++        self.max_redials_per_hour = self.max_redials_per_hour.min(12);
++        if !is_valid_iface_name(&self.interface) {
++            self.interface.clear();
++        }
++        self
++    }
++}
++
++fn is_valid_iface_name(s: &str) -> bool {
++    !s.is_empty()
++        && s.len() <= 64
++        && s.bytes()
++            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
++}
++
++/// Classify a WAN IPv4 address. Only `public` is acceptable for port
++/// forwarding / DDNS reachability; everything else triggers the guard.
++pub fn classify_ipv4(ip: Ipv4Addr) -> &'static str {
++    let o = ip.octets();
++    if o[0] == 100 && (64..=127).contains(&o[1]) {
++        return "cgnat"; // 100.64.0.0/10 shared address space (RFC 6598)
++    }
++    if ip.is_private() {
++        return "private"; // 10/8, 172.16/12, 192.168/16
++    }
++    if ip.is_loopback()
++        || ip.is_link_local()
++        || ip.is_multicast()
++        || ip.is_broadcast()
++        || ip.is_unspecified()
++        || ip.is_documentation()
++        || o[0] == 0
++        || o[0] >= 240
++        || (o[0] == 198 && (o[1] == 18 || o[1] == 19)) // 198.18.0.0/15 benchmarking
++        || (o[0] == 192 && o[1] == 0 && o[2] == 0) // 192.0.0.0/24 IETF special
++    {
++        return "reserved";
++    }
++    "public"
++}
++
++#[derive(Clone, Debug, Default)]
++pub struct WanGuardState {
++    pub last_check: u64,
++    pub last_kind: String,
++    pub last_iface: String,
++    pub last_proto: String,
++    pub last_action: String,
++    pub last_redial: u64,
++    pub window_start: u64,
++    pub redials_in_window: u64,
++    pub total_redials: u64,
++}
++
++fn state_path(sysroot: Option<&Path>) -> PathBuf {
++    resolve_in_sysroot(sysroot, WAN_GUARD_STATE_PATH)
++}
++
++pub fn load_wan_guard_state(sysroot: Option<&Path>) -> WanGuardState {
++    let map = load_tsv_map(&state_path(sysroot));
++    let get_u64 = |k: &str| map.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
++    WanGuardState {
++        last_check: get_u64("last_check"),
++        last_kind: map.get("last_kind").cloned().unwrap_or_default(),
++        last_iface: map.get("last_iface").cloned().unwrap_or_default(),
++        last_proto: map.get("last_proto").cloned().unwrap_or_default(),
++        last_action: map.get("last_action").cloned().unwrap_or_default(),
++        last_redial: get_u64("last_redial"),
++        window_start: get_u64("window_start"),
++        redials_in_window: get_u64("redials_in_window"),
++        total_redials: get_u64("total_redials"),
++    }
++}
++
++fn save_wan_guard_state(sysroot: Option<&Path>, st: &WanGuardState) {
++    let mut map = BTreeMap::new();
++    map.insert("last_check".to_string(), st.last_check.to_string());
++    map.insert("last_kind".to_string(), st.last_kind.clone());
++    map.insert("last_iface".to_string(), st.last_iface.clone());
++    map.insert("last_proto".to_string(), st.last_proto.clone());
++    map.insert("last_action".to_string(), st.last_action.clone());
++    map.insert("last_redial".to_string(), st.last_redial.to_string());
++    map.insert("window_start".to_string(), st.window_start.to_string());
++    map.insert(
++        "redials_in_window".to_string(),
++        st.redials_in_window.to_string(),
++    );
++    map.insert("total_redials".to_string(), st.total_redials.to_string());
++    // State lives on tmpfs (/tmp); it holds kinds/timestamps only, no address.
++    let _ = save_tsv_map(&state_path(sysroot), &map);
++}
++
++/// Load guard config from UCI (`wan_guard.main`), falling back to defaults
++/// when the file/section is absent (fresh install before defaults run).
++pub fn load_wan_guard_config(sysroot: Option<&Path>) -> WanGuardConfig {
++    let mut cfg = WanGuardConfig::default();
++    let sections = parse_uci_file(&resolve_in_sysroot(sysroot, WAN_GUARD_CONFIG_PATH));
++    if let Some(sec) = sections
++        .iter()
++        .find(|s| s.stype == "wan_guard" && s.name == "main")
++        .or_else(|| sections.iter().find(|s| s.stype == "wan_guard"))
++    {
++        cfg.enabled = sec.opt_bool("enabled", cfg.enabled);
++        if let Some(v) = sec.opt("interval_sec").and_then(|v| v.parse::<u64>().ok()) {
++            cfg.interval_sec = v;
++        }
++        if let Some(v) = sec.opt("cooldown_sec").and_then(|v| v.parse::<u64>().ok()) {
++            cfg.cooldown_sec = v;
++        }
++        if let Some(v) = sec
++            .opt("max_redials_per_hour")
++            .and_then(|v| v.parse::<u64>().ok())
++        {
++            cfg.max_redials_per_hour = v;
++        }
++        if let Some(v) = sec.opt("interface") {
++            cfg.interface = v.trim().to_string();
++        }
++    }
++    cfg.clamped()
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum GuardAction {
++    /// Guard disabled in config.
++    Disabled,
++    /// No up WAN interface with an IPv4 address was found.
++    NoWan,
++    /// WAN address is public; nothing to do.
++    OkPublic,
++    /// Non-public address on a non-PPPoE WAN; redial is not applicable.
++    NotPppoe,
++    /// Non-public PPPoE address but cooldown / hourly cap blocks redial.
++    BlockedByLimit,
++    /// Redial the PPPoE interface now.
++    Redial,
++}
++
++impl GuardAction {
++    pub fn as_str(&self) -> &'static str {
++        match self {
++            GuardAction::Disabled => "disabled",
++            GuardAction::NoWan => "no_wan",
++            GuardAction::OkPublic => "ok_public",
++            GuardAction::NotPppoe => "not_pppoe",
++            GuardAction::BlockedByLimit => "blocked_by_limit",
++            GuardAction::Redial => "redial",
++        }
++    }
++}
++
++/// Pure redial decision (unit-testable; no I/O).
++pub fn decide_guard_action(
++    cfg: &WanGuardConfig,
++    kind: &str,
++    proto: &str,
++    state: &WanGuardState,
++    now: u64,
++) -> GuardAction {
++    if !cfg.enabled {
++        return GuardAction::Disabled;
++    }
++    if kind.is_empty() || kind == "unknown" {
++        return GuardAction::NoWan;
++    }
++    if kind == "public" {
++        return GuardAction::OkPublic;
++    }
++    if !proto.eq_ignore_ascii_case("pppoe") {
++        return GuardAction::NotPppoe;
++    }
++    if cfg.max_redials_per_hour == 0 {
++        return GuardAction::BlockedByLimit;
++    }
++    if state.last_redial > 0 && now.saturating_sub(state.last_redial) < cfg.cooldown_sec {
++        return GuardAction::BlockedByLimit;
++    }
++    let in_window = if state.window_start > 0 && now.saturating_sub(state.window_start) < 3600 {
++        state.redials_in_window
++    } else {
++        0
++    };
++    if in_window >= cfg.max_redials_per_hour {
++        return GuardAction::BlockedByLimit;
++    }
++    GuardAction::Redial
++}
++
++#[derive(Clone, Debug, Default)]
++pub struct WanPick {
++    pub iface: String,
++    pub proto: String,
++    pub kind: String,
++}
++
++/// Pick the WAN interface exactly like the NAT reachability diagnosis:
++/// enumerate netifd interfaces, skip LAN/loopback, score PPPoE + WAN name +
++/// default gateway. The address itself is classified and dropped.
++pub fn pick_wan(sysroot: Option<&Path>, cfg: &WanGuardConfig) -> Option<WanPick> {
++    if sysroot.is_some() {
++        return None;
++    }
++    let ifaces = fetch_live_ubus_interfaces(None);
++    let mut best: Option<(i32, WanPick)> = None;
++    for (name, st) in &ifaces {
++        let lname = name.to_ascii_lowercase();
++        if !st.up || lname == "lan" || lname == "loopback" || lname.starts_with("lan") {
++            continue;
++        }
++        let Some(addr) = st.ipv4_addresses.first() else {
++            continue;
++        };
++        let ip_str = addr.split('/').next().unwrap_or(addr);
++        let Ok(ip) = ip_str.parse::<Ipv4Addr>() else {
++            continue;
++        };
++        let mut score = 0i32;
++        if st.proto.eq_ignore_ascii_case("pppoe") {
++            score += 40;
++        }
++        if lname.contains("wan") {
++            score += 30;
++        }
++        if !st.gateway.is_empty() {
++            score += 20;
++        }
++        if lname == "wan" {
++            score += 10;
++        }
++        if !cfg.interface.is_empty() {
++            if name != &cfg.interface {
++                continue;
++            }
++            score += 1000;
++        } else if score == 0 {
++            continue;
++        }
++        let pick = WanPick {
++            iface: name.clone(),
++            proto: st.proto.clone(),
++            kind: classify_ipv4(ip).to_string(),
++        };
++        if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
++            best = Some((score, pick));
++        }
++    }
++    best.map(|(_, pick)| pick)
++}
++
++fn guard_log(message: &str) {
++    // Kinds/timestamps only; never log the WAN address itself.
++    let _ = crate::live_hw::run_cmd_capture_timeout(
++        "logger",
++        &["-t", "wan-guard", message],
++        2000,
++    );
++}
++
++fn redial_iface(iface: &str) -> bool {
++    if !is_valid_iface_name(iface) {
++        return false;
++    }
++    let ifup = if Path::new("/sbin/ifup").exists() {
++        "/sbin/ifup"
++    } else {
++        "ifup"
++    };
++    Command::new(ifup)
++        .arg(iface)
++        .env_remove("LD_PRELOAD")
++        .stdin(Stdio::null())
++        .stdout(Stdio::null())
++        .stderr(Stdio::null())
++        .spawn()
++        .is_ok()
++}
++
++/// One guard tick on live hardware. Returns the delay until the next tick.
++/// Safe to call in sysroot/test mode: it then only refreshes state from the
++/// (absent) live enumeration and never redials.
++pub fn wan_guard_tick(sysroot: Option<&Path>) -> u64 {
++    let cfg = load_wan_guard_config(sysroot);
++    let now = realtime_sec();
++    let mut state = load_wan_guard_state(sysroot);
++    let pick = if cfg.enabled {
++        pick_wan(sysroot, &cfg)
++    } else {
++        None
++    };
++    let (kind, proto, iface) = match &pick {
++        Some(p) => (p.kind.as_str(), p.proto.as_str(), p.iface.clone()),
++        None => ("unknown", "", String::new()),
++    };
++    let action = decide_guard_action(&cfg, kind, proto, &state, now);
++
++    state.last_check = now;
++    if pick.is_some() {
++        state.last_kind = kind.to_string();
++        state.last_proto = proto.to_string();
++        state.last_iface = iface.clone();
++    }
++    state.last_action = action.as_str().to_string();
++
++    if action == GuardAction::Redial && sysroot.is_none() {
++        if state.window_start == 0 || now.saturating_sub(state.window_start) >= 3600 {
++            state.window_start = now;
++            state.redials_in_window = 0;
++        }
++        if redial_iface(&iface) {
++            state.last_redial = now;
++            state.redials_in_window += 1;
++            state.total_redials += 1;
++            guard_log(&format!(
++                "wan ipv4 kind={kind} iface={iface} proto={proto} action=redial count_hour={} total={}",
++                state.redials_in_window, state.total_redials
++            ));
++        } else {
++            state.last_action = "redial_failed".to_string();
++            guard_log(&format!(
++                "wan ipv4 kind={kind} iface={iface} proto={proto} action=redial_failed"
++            ));
++        }
++    } else if cfg.enabled && pick.is_some() && kind != "public" {
++        guard_log(&format!(
++            "wan ipv4 kind={kind} iface={iface} proto={proto} action={}",
++            action.as_str()
++        ));
++    }
++    save_wan_guard_state(sysroot, &state);
++    cfg.interval_sec
++}
++
++// ---------------------------------------------------------------------------
++// API: GET/POST /api/wan/public-ip-guard
++// ---------------------------------------------------------------------------
++
++fn staged_config(tx_state_dir: &Path) -> Option<WanGuardConfig> {
++    let map = load_tsv_map(&tx_state_dir.join("wan_guard.tsv"));
++    if map.is_empty() {
++        return None;
++    }
++    let mut cfg = WanGuardConfig::default();
++    if let Some(v) = map.get("enabled") {
++        cfg.enabled = matches!(v.as_str(), "1" | "true");
++    }
++    if let Some(v) = map.get("interval_sec").and_then(|v| v.parse::<u64>().ok()) {
++        cfg.interval_sec = v;
++    }
++    if let Some(v) = map.get("cooldown_sec").and_then(|v| v.parse::<u64>().ok()) {
++        cfg.cooldown_sec = v;
++    }
++    if let Some(v) = map
++        .get("max_redials_per_hour")
++        .and_then(|v| v.parse::<u64>().ok())
++    {
++        cfg.max_redials_per_hour = v;
++    }
++    if let Some(v) = map.get("interface") {
++        cfg.interface = v.clone();
++    }
++    Some(cfg.clamped())
++}
++
++pub fn handle_wan_guard_get(
++    sysroot: Option<&Path>,
++    tx_state_dir: &Path,
++    board: &BoardCapabilities,
++) -> HttpResponse {
++    let cfg = staged_config(tx_state_dir)
++        .unwrap_or_else(|| load_wan_guard_config(sysroot));
++    let state = load_wan_guard_state(sysroot);
++    // Live classification for display (kind only, address never leaves pick_wan).
++    let live_pick = pick_wan(sysroot, &cfg);
++    let (kind, iface, proto) = match &live_pick {
++        Some(p) => (p.kind.clone(), p.iface.clone(), p.proto.clone()),
++        None => (
++            if state.last_kind.is_empty() {
++                "unknown".to_string()
++            } else {
++                state.last_kind.clone()
++            },
++            state.last_iface.clone(),
++            state.last_proto.clone(),
++        ),
++    };
++    let receipt = build_read_receipt(
++        board,
++        true,
++        HwProgrammed::NotApplicable,
++        "public-IP guard config/state (address kind only, address never stored)",
++    );
++    let mut w = JsonWriter::with_capacity(1024);
++    w.begin_obj();
++    write_board_header(&mut w, board);
++    w.key_obj("config");
++    w.kv_bool("enabled", cfg.enabled);
++    w.kv_u64("interval_sec", cfg.interval_sec);
++    w.kv_u64("cooldown_sec", cfg.cooldown_sec);
++    w.kv_u64("max_redials_per_hour", cfg.max_redials_per_hour);
++    w.kv_str("interface", &cfg.interface);
++    w.end_obj();
++    w.key_obj("status");
++    w.kv_str("kind", &kind);
++    w.kv_str("iface", &iface);
++    w.kv_str("proto", &proto);
++    w.kv_u64("last_check", state.last_check);
++    w.kv_str("last_action", &state.last_action);
++    w.kv_u64("last_redial", state.last_redial);
++    w.kv_u64("redials_in_window", state.redials_in_window);
++    w.kv_u64("total_redials", state.total_redials);
++    w.end_obj();
++    w.key("receipt");
++    receipt.write_json(&mut w);
++    w.end_obj();
++    HttpResponse::json(200, w.into_string())
++}
++
++pub fn handle_wan_guard_post(
++    req: &HttpRequest,
++    tx_state_dir: &Path,
++    board: &BoardCapabilities,
++    request_id: &str,
++) -> HttpResponse {
++    let body = std::str::from_utf8(&req.body).unwrap_or("");
++    let mut cfg = staged_config(tx_state_dir).unwrap_or_else(|| load_wan_guard_config(None));
++    if let Some(v) = extract_json_bool_flex(body, "enabled") {
++        cfg.enabled = v;
++    }
++    if let Some(v) = extract_json_u64_flex(body, "interval_sec") {
++        if !(60..=3600).contains(&v) {
++            return HttpResponse::error_json(
++                400,
++                "VALIDATION_ERROR",
++                "interval_sec 须在 60–3600 秒之间",
++                request_id,
++            );
++        }
++        cfg.interval_sec = v;
++    }
++    if let Some(v) = extract_json_u64_flex(body, "cooldown_sec") {
++        if !(60..=86_400).contains(&v) {
++            return HttpResponse::error_json(
++                400,
++                "VALIDATION_ERROR",
++                "cooldown_sec 须在 60–86400 秒之间",
++                request_id,
++            );
++        }
++        cfg.cooldown_sec = v;
++    }
++    if let Some(v) = extract_json_u64_flex(body, "max_redials_per_hour") {
++        if v > 12 {
++            return HttpResponse::error_json(
++                400,
++                "VALIDATION_ERROR",
++                "max_redials_per_hour 须在 0–12 之间",
++                request_id,
++            );
++        }
++        cfg.max_redials_per_hour = v;
++    }
++    if let Some(v) = extract_json_string(body, "interface") {
++        let v = v.trim().to_string();
++        if !v.is_empty() && !is_valid_iface_name(&v) {
++            return HttpResponse::error_json(
++                400,
++                "VALIDATION_ERROR",
++                "interface 名称无效（留空为自动识别）",
++                request_id,
++            );
++        }
++        cfg.interface = v;
++    }
++    let cfg = cfg.clamped();
++    let live = is_live_openwrt_for_tx(tx_state_dir);
++    if live {
++        let apply = (|| -> Result<(), String> {
++            // uci cannot create a section in a package file that does not
++            // exist yet (e.g. user deleted the config).
++            if !Path::new(WAN_GUARD_CONFIG_PATH).exists() {
++                let _ = fs::write(WAN_GUARD_CONFIG_PATH, "");
++            }
++            uci_set("wan_guard.main", "wan_guard")?;
++            uci_set(
++                "wan_guard.main.enabled",
++                if cfg.enabled { "1" } else { "0" },
++            )?;
++            uci_set("wan_guard.main.interval_sec", &cfg.interval_sec.to_string())?;
++            uci_set("wan_guard.main.cooldown_sec", &cfg.cooldown_sec.to_string())?;
++            uci_set(
++                "wan_guard.main.max_redials_per_hour",
++                &cfg.max_redials_per_hour.to_string(),
++            )?;
++            uci_set("wan_guard.main.interface", &cfg.interface)?;
++            uci_commit_and_reload("wan_guard", &[])
++        })();
++        if let Err(e) = apply {
++            return HttpResponse::error_json(500, "INTERNAL_ERROR", &e, request_id);
++        }
++        let _ = fs::remove_file(tx_state_dir.join("wan_guard.tsv"));
++    } else {
++        let mut map = BTreeMap::new();
++        map.insert(
++            "enabled".to_string(),
++            if cfg.enabled { "1" } else { "0" }.to_string(),
++        );
++        map.insert("interval_sec".to_string(), cfg.interval_sec.to_string());
++        map.insert("cooldown_sec".to_string(), cfg.cooldown_sec.to_string());
++        map.insert(
++            "max_redials_per_hour".to_string(),
++            cfg.max_redials_per_hour.to_string(),
++        );
++        map.insert("interface".to_string(), cfg.interface.clone());
++        if let Err(e) = save_tsv_map(&tx_state_dir.join("wan_guard.tsv"), &map) {
++            return HttpResponse::error_json(500, "INTERNAL_ERROR", &e, request_id);
++        }
++    }
++    let receipt = build_write_receipt(
++        board,
++        HwProgrammed::NotApplicable,
++        format!(
++            "public-IP guard updated (enabled={}, interval={}s, cooldown={}s, max/hour={})",
++            cfg.enabled, cfg.interval_sec, cfg.cooldown_sec, cfg.max_redials_per_hour
++        ),
++    );
++    let mut w = JsonWriter::with_capacity(512);
++    w.begin_obj();
++    write_board_header(&mut w, board);
++    w.kv_bool("ok", true);
++    w.kv_bool("saved", true);
++    w.kv_bool("applied_live", live);
++    w.key_obj("config");
++    w.kv_bool("enabled", cfg.enabled);
++    w.kv_u64("interval_sec", cfg.interval_sec);
++    w.kv_u64("cooldown_sec", cfg.cooldown_sec);
++    w.kv_u64("max_redials_per_hour", cfg.max_redials_per_hour);
++    w.kv_str("interface", &cfg.interface);
++    w.end_obj();
++    w.key("receipt");
++    receipt.write_json(&mut w);
++    w.end_obj();
++    HttpResponse::json(200, w.into_string())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn parse_hw_dump_counts_and_reasons() {
++        let raw = concat!(
++            "priority=0 dir=original iif=3 family=2 proto=6 src=192.168.31.2 dst=203.0.113.9 sport=1 dport=443 hw_mask=1 state=installed errno=0 stats_errno=0 attempts=1 failures=0 retry_ms=0 pending=0 dying=0 closing=0 teardown=0 reason=\"\"\n",
++            "priority=0 dir=reply iif=4 family=2 proto=6 src=203.0.113.9 dst=192.168.31.2 sport=443 dport=1 hw_mask=1 state=installed errno=0 stats_errno=0 attempts=1 failures=0 retry_ms=0 pending=0 dying=0 closing=0 teardown=0 reason=\"\"\n",
++            "priority=0 dir=original iif=3 family=2 proto=17 src=192.168.31.2 dst=198.51.100.9 sport=2 dport=53 hw_mask=1 state=unsupported errno=-95 stats_errno=0 attempts=1 failures=1 retry_ms=0 pending=0 dying=0 closing=0 teardown=0 reason=\"PPPoE LAN route is unsupported\"\n",
++            "priority=0 dir=reply iif=4 family=2 proto=17 src=198.51.100.9 dst=192.168.31.2 sport=53 dport=2 hw_mask=0 state=disabled errno=0 stats_errno=0 attempts=0 failures=0 retry_ms=0 pending=0 dying=0 closing=0 teardown=0 reason=\"\"\n",
++            "garbage line without state\n",
++        );
++        let h = parse_nf_flowtable_hw(raw);
++        assert!(h.available);
++        assert_eq!(h.total_dirs, 4);
++        assert_eq!(h.installed, 2);
++        assert_eq!(h.unsupported, 1);
++        assert_eq!(h.disabled, 1);
++        assert_eq!(h.eligible(), 3);
++        assert_eq!(h.unsupported_pct(), 33);
++        assert!(!h.warn());
++        assert_eq!(
++            h.top_reasons,
++            vec![("PPPoE LAN route is unsupported".to_string(), 1)]
++        );
++    }
++
++    #[test]
++    fn classify_ipv4_kinds() {
++        let cases = [
++            ("8.8.8.8", "public"),
++            ("100.64.0.1", "cgnat"),
++            ("100.127.255.254", "cgnat"),
++            ("100.128.0.1", "public"),
++            ("192.168.31.1", "private"),
++            ("10.0.0.1", "private"),
++            ("172.16.0.1", "private"),
++            ("172.32.0.1", "public"),
++            ("127.0.0.1", "reserved"),
++            ("169.254.1.1", "reserved"),
++            ("224.0.0.1", "reserved"),
++            ("198.18.0.1", "reserved"),
++            ("0.0.0.0", "reserved"),
++        ];
++        for (ip, want) in cases {
++            assert_eq!(classify_ipv4(ip.parse().unwrap()), want, "{ip}");
++        }
++    }
++
++    #[test]
++    fn guard_decision_limits() {
++        let cfg = WanGuardConfig::default();
++        let now = 1_700_000_000u64;
++        let fresh = WanGuardState::default();
++        assert_eq!(
++            decide_guard_action(&cfg, "public", "pppoe", &fresh, now),
++            GuardAction::OkPublic
++        );
++        assert_eq!(
++            decide_guard_action(&cfg, "cgnat", "pppoe", &fresh, now),
++            GuardAction::Redial
++        );
++        assert_eq!(
++            decide_guard_action(&cfg, "private", "dhcp", &fresh, now),
++            GuardAction::NotPppoe
++        );
++        assert_eq!(
++            decide_guard_action(&cfg, "unknown", "pppoe", &fresh, now),
++            GuardAction::NoWan
++        );
++        let cooling = WanGuardState {
++            last_redial: now - 60,
++            window_start: now - 60,
++            redials_in_window: 1,
++            ..Default::default()
++        };
++        assert_eq!(
++            decide_guard_action(&cfg, "cgnat", "pppoe", &cooling, now),
++            GuardAction::BlockedByLimit
++        );
++        let capped = WanGuardState {
++            last_redial: now - 3600,
++            window_start: now - 1800,
++            redials_in_window: 3,
++            ..Default::default()
++        };
++        assert_eq!(
++            decide_guard_action(&cfg, "cgnat", "pppoe", &capped, now),
++            GuardAction::BlockedByLimit
++        );
++        let window_expired = WanGuardState {
++            last_redial: now - 7200,
++            window_start: now - 7200,
++            redials_in_window: 3,
++            ..Default::default()
++        };
++        assert_eq!(
++            decide_guard_action(&cfg, "cgnat", "pppoe", &window_expired, now),
++            GuardAction::Redial
++        );
++        let off = WanGuardConfig {
++            enabled: false,
++            ..Default::default()
++        };
++        assert_eq!(
++            decide_guard_action(&off, "cgnat", "pppoe", &fresh, now),
++            GuardAction::Disabled
++        );
++    }
++}
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/lib.rs b/package/zte/zte-rs/crates/ferro-apid/src/lib.rs
+index 702b5fc..c90926d 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/lib.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/lib.rs
+@@ -20,6 +20,7 @@ pub mod ddnsto;
+ pub mod domains_net;
+ pub mod domains_ops;
+ pub mod gateway_opt;
++pub mod health_guard;
+ pub mod http;
+ pub mod ikuai_ctrl;
+ pub mod ipsec_gw;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
 index 06e41b4..68b63c2 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
@@ -1385,7 +2657,7 @@ index 06e41b4..68b63c2 100644
      // 12. Active LAN clients (ARP + DHCP leases + brfdb/debugfs Wi-Fi classification)
      {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs b/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
-index e569a73..59cc0e3 100644
+index e569a73..34bc3cf 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
 @@ -78,22 +78,6 @@ pub struct CuratedPkg {
@@ -1431,13 +2703,22 @@ index e569a73..59cc0e3 100644
          name: "btrfs-progs",
          zh_name: "Btrfs 磁盘格式支持",
 -        zh_desc: "一次性安装 Btrfs 内核驱动与格式化工具，支持读写 Linux / 群晖 Btrfs 硬盘",
-+        zh_desc: "Btrfs 格式化与检查工具（内核驱动需固件内置）",
++        zh_desc: "Btrfs 格式化与检查工具（内核驱动固件内置，工具按需安装）",
          category: "storage_dl",
 -        install_pkgs: &["kmod-fs-btrfs", "btrfs-progs"],
 +        install_pkgs: &["btrfs-progs"],
          tags: "磁盘 硬盘 格式化 btrfs 存储 群晖 usb",
      },
      CuratedPkg {
+@@ -194,7 +170,7 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+     CuratedPkg {
+         name: "samba4-server",
+         zh_name: "Samba4 完整文件共享",
+-        zh_desc: "完整版 SMB 共享服务（固件已自带更省内存的轻量 ksmbd）",
++        zh_desc: "完整版 SMB 共享服务（轻量 ksmbd 可在商店按需安装）",
+         category: "storage_dl",
+         install_pkgs: &["samba4-server"],
+         tags: "smb 共享 网上邻居 存储",
 @@ -273,46 +249,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
          tags: "usb 检测 硬件 外设",
      },
@@ -1531,6 +2812,172 @@ index e569a73..59cc0e3 100644
              .map_err(|e| format!("failed to execute /usr/bin/apk: {e}"))?;
  
      if !stderr.trim().is_empty() {
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/server.rs b/package/zte/zte-rs/crates/ferro-apid/src/server.rs
+index 4621d9c..cff6602 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/server.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/server.rs
+@@ -129,6 +129,10 @@ fn build_overview_payload_json(
+             extras.push_str(",\"live_apps_warming\":");
+             extras.push_str(if live_apps_warming { "true" } else { "false" });
+         }
++        extras.push_str(",\"hw_offload_health\":");
++        extras.push_str(
++            &crate::health_guard::read_hw_offload_health(sysroot).to_json_string(),
++        );
+         if let Some(hist_json) = crate::live_hw::export_wan_history_json(sysroot) {
+             extras.push_str(",\"traffic_history\":");
+             extras.push_str(&hist_json);
+@@ -419,6 +423,7 @@ pub struct ApidHandle {
+     accept_thread: Option<JoinHandle<()>>,
+     tcp_accept_thread: Option<JoinHandle<()>>,
+     sampler_thread: Option<JoinHandle<()>>,
++    wan_guard_thread: Option<JoinHandle<()>>,
+ }
+ 
+ impl ApidHandle {
+@@ -511,6 +516,9 @@ impl ApidHandle {
+         if let Some(h) = self.sampler_thread.take() {
+             let _ = h.join();
+         }
++        if let Some(h) = self.wan_guard_thread.take() {
++            let _ = h.join();
++        }
+         let _ = fs::remove_file(&self.socket_path);
+     }
+ }
+@@ -627,6 +635,21 @@ impl ApidServer {
+             (None, None)
+         };
+ 
++        // 2c. Public-IP guard (live hardware only): periodic WAN IPv4 kind
++        // check + rate-limited PPPoE redial inside this daemon; no new
++        // resident process. Disabled/absent config is handled per-tick.
++        let wan_guard_thread = if cfg.sysroot.is_none() {
++            let guard_shared = Arc::clone(&shared);
++            Some(
++                thread::Builder::new()
++                    .name("ferro-wan-guard".to_string())
++                    .stack_size(WORKER_STACK_BYTES)
++                    .spawn(move || run_wan_guard_loop(guard_shared))?,
++            )
++        } else {
++            None
++        };
++
+         // 3. Anti-brick P1 #6: atomically publish `/run/ferro/control-plane.ready` after UDS bind
+         // and worker threads are live, using the exact healthz JSON payload consumed by `zte-ota`.
+         if let Some(parent) = ready_marker_path.parent() {
+@@ -658,10 +681,40 @@ impl ApidServer {
+             accept_thread: Some(accept_thread),
+             tcp_accept_thread,
+             sampler_thread: Some(sampler_thread),
++            wan_guard_thread,
+         })
+     }
+ }
+ 
++/// Public-IP guard loop: boot delay, then one tick per configured interval.
++/// Waits on the shared stop Condvar so shutdown is immediate.
++fn run_wan_guard_loop(shared: Arc<SharedState>) {
++    let wait_secs = |secs: u64| -> bool {
++        // Returns true when shutdown was requested.
++        let (lock, cvar) = &shared.stop_signal;
++        let mut stopped = lock.lock().unwrap();
++        let mut remaining = Duration::from_secs(secs);
++        while !*stopped && !shared.stop.load(Ordering::Acquire) && !remaining.is_zero() {
++            let (guard, timeout) = cvar.wait_timeout(stopped, remaining).unwrap();
++            stopped = guard;
++            if timeout.timed_out() {
++                break;
++            }
++            remaining = remaining.saturating_sub(Duration::from_millis(200));
++        }
++        *stopped || shared.stop.load(Ordering::Acquire)
++    };
++    if wait_secs(crate::health_guard::WAN_GUARD_BOOT_DELAY_SEC) {
++        return;
++    }
++    loop {
++        let interval = crate::health_guard::wan_guard_tick(None);
++        if wait_secs(interval.max(60)) {
++            return;
++        }
++    }
++}
++
+ fn run_unattended_blackbox_loop(shared: Arc<SharedState>) {
+     let bb_paths = match shared.cfg.sysroot.as_deref() {
+         Some(root) => UnattendedPaths::from_root(root),
+@@ -1218,6 +1271,7 @@ fn read_static_file_response(
+     content_type: &'static str,
+     is_html: bool,
+     is_gzip: bool,
++    versioned: bool,
+     req_id: &str,
+ ) -> HttpResponse {
+     let meta = match fs::metadata(canon_file) {
+@@ -1231,8 +1285,13 @@ fn read_static_file_response(
+         Ok(b) => b,
+         Err(_) => return HttpResponse::error_json(404, "NOT_FOUND", "resource not found", req_id),
+     };
++    // HTML is never cached so an upgrade always picks up the new asset
++    // version; `?v=<version>` assets are immutable for a year; unversioned
++    // assets keep the short cache as a safe fallback.
+     let cache_ctrl = if is_html {
+         "no-cache"
++    } else if versioned {
++        "public, max-age=31536000, immutable"
+     } else {
+         "public, max-age=300"
+     };
+@@ -1341,7 +1400,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
+                     );
+                 }
+                 if canon_gz.is_file() {
+-                    return read_static_file_response(&canon_gz, content_type, is_html, true, req_id);
++                    return read_static_file_response(
++                        &canon_gz,
++                        content_type,
++                        is_html,
++                        true,
++                        req.query_param("v").is_some(),
++                        req_id,
++                    );
+                 }
+             }
+         }
+@@ -1363,7 +1429,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
+     if !canon.is_file() {
+         return HttpResponse::error_json(404, "NOT_FOUND", "resource not found", req_id);
+     }
+-    read_static_file_response(&canon, content_type, is_html, false, req_id)
++    read_static_file_response(
++        &canon,
++        content_type,
++        is_html,
++        false,
++        req.query_param("v").is_some(),
++        req_id,
++    )
+ }
+ 
+ /// Streaming wrapper around `ConnStream` that inspects only the HTTP request line
+@@ -2189,6 +2262,15 @@ fn dispatch_rest(
+             handle_wan_multiwan_redial(req, sysroot, &shared.tx_state_dir, &board, req_id)
+         }
+         ("GET", "/api/wan/dial-log") => handle_wan_dial_log(req, sysroot, &board),
++        ("GET", "/api/wan/public-ip-guard") => {
++            crate::health_guard::handle_wan_guard_get(sysroot, &shared.tx_state_dir, &board)
++        }
++        ("POST", "/api/wan/public-ip-guard") => crate::health_guard::handle_wan_guard_post(
++            req,
++            &shared.tx_state_dir,
++            &board,
++            req_id,
++        ),
+         ("GET", "/api/wan/mode") => crate::wan_mode::handle_wan_mode_get(sysroot, &board),
+         ("POST", "/api/wan/mode") => {
+             crate::wan_mode::handle_wan_mode_post(req, sysroot, &board, req_id)
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
 index 97c336d..699d326 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard.rs
@@ -2092,6 +3539,21 @@ index acd6c4f..10729b3 100644
          ) {
              return UsbWanProbeReport {
                  status: UsbWanOffload::UnsupportedSmac0InUse,
+diff --git a/target/linux/zte/image/pon-onus.mk b/target/linux/zte/image/pon-onus.mk
+index 5a81fd9..398ce72 100644
+--- a/target/linux/zte/image/pon-onus.mk
++++ b/target/linux/zte/image/pon-onus.mk
+@@ -115,6 +115,10 @@ define Device/zte_f7005mv3
+   DEVICE_MODEL := ZXHN F7005MV3
+   DEVICE_DTS := zx279133-zte-f7005mv3
+   KERNEL_SIZE := 16384k
++  # No local Wi-Fi, no FTTR companion, no IPTV on this board (wired Mesh
++  # controller only); keep the common PON runtime/tools, drop the rest so
++  # DEVICE_PACKAGES cannot pull them back over the defconfig.
++  DEVICE_PACKAGES := $(filter-out zte-fttrd zte-wifi7-runtime zte-iptv-runtime zte-iptv-omcproxy zte-iptv-msd,$(ZTE_ONU_COMMON_PACKAGES))
+   SUPPORTED_DEVICES += zte,f7005mv3 zte,zxhn-f7005mv3
+ endef
+ TARGET_DEVICES += zte_f7005mv3
 diff --git a/tools/g100s-17n3/prepare-luci-wireless.sh b/tools/g100s-17n3/prepare-luci-wireless.sh
 index a0b0c45..4457310 100755
 --- a/tools/g100s-17n3/prepare-luci-wireless.sh

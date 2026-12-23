@@ -125,8 +125,20 @@ grep -Fxq 'CONFIG_PACKAGE_ferro-web=y' .config
 grep -Fxq 'CONFIG_PACKAGE_zmeshd=y' .config
 grep -Fxq 'CONFIG_PACKAGE_zmeshd-ir=y' .config
 grep -Fxq 'CONFIG_PACKAGE_zmesh-ctl=y' .config
-grep -Fxq 'CONFIG_PACKAGE_libiwinfo=y' .config
+grep -Fxq 'CONFIG_PACKAGE_prplmesh=y' .config
+grep -Fxq 'CONFIG_PACKAGE_prplmesh-helper=y' .config
+grep -Fxq 'CONFIG_PACKAGE_ddns-scripts=y' .config
+grep -Fxq 'CONFIG_PACKAGE_miniupnpd-nftables=y' .config
+grep -Fxq 'CONFIG_PACKAGE_zte-pon-runtime=y' .config
+grep -Fxq 'CONFIG_PACKAGE_zte-pon-tools=y' .config
+grep -Fxq 'CONFIG_PACKAGE_kmod-fs-ntfs3=y' .config
+grep -Fxq 'CONFIG_PACKAGE_kmod-fs-exfat=y' .config
+grep -Fxq 'CONFIG_PACKAGE_kmod-fs-vfat=y' .config
 ! grep -Eq '^CONFIG_PACKAGE_(kmod-zte-zx279201|zte-miniolt|zte-fttrd|kmod-mt7996e|zte-wifi7-runtime|luci-app-zte-fttr|zte-meshd|zmesh-agent)=[ym]$' .config
+# v4.3.4 slimming gate: heavy/low-frequency suites must not be pulled back
+# in as dependencies (they are store-on-demand). tcpdump is exempt: the
+# prplmesh-helper Mesh dependency requires it.
+! grep -Eq '^CONFIG_PACKAGE_(strongswan|strongswan-charon|strongswan-swanctl|strongswan-mod-[a-z0-9-]+|ferro-ipsec-gw|davfs2|cifsmount|ksmbd-server|wsdd2|avahi-dbus-daemon|dbus|smartmontools|smartmontools-drivedb|smartd|mdadm|parted|btrfs-progs|e2fsprogs|shadow|shadow-[a-z-]+|bash|coreutils|coreutils-stty|ttyd|zte-iptv-runtime|zte-iptv-msd|zte-iptv-omcproxy|iwinfo|libiwinfo)=[ym]$' .config
 echo '::endgroup::'
 
 echo '::group::Download sources'
@@ -174,7 +186,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
   gh release create "$tag" out-f7005mv3/* \
     --repo "$GITHUB_REPOSITORY" \
     --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
-    --notes "ZTE F7005MV3 only, FerroOS v4.3, no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd). Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+    --notes "ZTE F7005MV3 only, FerroOS v4.3.4, no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd). Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
 else
   echo "Local build done. Firmware in: $BUILD_REPO_DIR/out-f7005mv3"
   ls -l out-f7005mv3
