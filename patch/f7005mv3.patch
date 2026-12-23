@@ -106,10 +106,10 @@ index fda16e07..25e15098 100644
  
  struct zmesh_roam_req_ir {
 diff --git a/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c b/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
-index fcc7d3c4..5cb4a063 100644
+index 5161b27f..4a63c940 100644
 --- a/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
 +++ b/package/fxfall/zmesh/zmesh/src/daemon/zmeshd_main.c
-@@ -692,6 +692,17 @@ static uint32_t compute_non_tp_cfg_sig(const struct zmeshd_state *st)
+@@ -693,6 +693,17 @@ static uint32_t compute_non_tp_cfg_sig(const struct zmeshd_state *st)
  	crc = nr_crc32_step(crc, &st->fh_cfg.zte_acd, sizeof(st->fh_cfg.zte_acd));
  	crc = nr_crc32_step(crc, &st->fh.wifi5_compat, sizeof(st->fh.wifi5_compat));
  	crc = nr_crc32_step(crc, &st->fh.beacon_int_ms, sizeof(st->fh.beacon_int_ms));
@@ -127,7 +127,7 @@ index fcc7d3c4..5cb4a063 100644
  	crc = nr_crc32_step(crc, &st->fh.acl_cnt, sizeof(st->fh.acl_cnt));
  	crc = nr_crc32_step(crc, &st->fh.acl_cfg_cnt, sizeof(st->fh.acl_cfg_cnt));
  	for (i = 0U; i < st->fh.acl_cnt && i < ZMESH_HOST_ACL_MAX; ++i)
-@@ -867,10 +878,35 @@ static bool load_json_config_ex(struct zmeshd_state *st, const char *conf_path,
+@@ -868,10 +879,35 @@ static bool load_json_config_ex(struct zmeshd_state *st, const char *conf_path,
  		st->roam_cfg.fast_roam_offload = bv;
  	if (json_get_bool(buf, "wps_gate_1905", &bv))
  		st->wps_gate = bv;
@@ -164,7 +164,7 @@ index fcc7d3c4..5cb4a063 100644
  	st->dp.fast_offload = st->roam_cfg.fast_roam_offload;
  	if (cfg_changed_out)
  		*cfg_changed_out = (compute_non_tp_cfg_sig(st) != sig_before);
-@@ -4567,6 +4603,13 @@ static void handle_rx_wsc_m1(struct zmeshd_state *st, const uint8_t src_mac[6],
+@@ -4574,6 +4610,13 @@ static void handle_rx_wsc_m1(struct zmeshd_state *st, const uint8_t src_mac[6],
  	st->rx_wnode.role = ZMESH_ROLE_AGENT;
  	st->rx_wnode.backhaul = ZMESH_LINK_WIRED;
  	st->rx_wnode.light_state = -1;
@@ -178,7 +178,7 @@ index fcc7d3c4..5cb4a063 100644
  	if (st->wsc_sess.peer_vendor[0])
  		(void)snprintf(st->rx_wnode.vendor, sizeof(st->rx_wnode.vendor), "%s",
  			       st->wsc_sess.peer_vendor);
-@@ -5496,12 +5539,35 @@ static void rpc_handle_nodes_adopt(struct zmeshd_state *st, const char *req,
+@@ -5535,12 +5578,35 @@ static void rpc_handle_nodes_adopt(struct zmeshd_state *st, const char *req,
  		act_ir.kind = ZMESH_ACT_ADOPT;
  		(void)zmeshd_ir_exec_action(&st->ir, &hapi, nd, &act_ir);
  
@@ -215,7 +215,7 @@ index fcc7d3c4..5cb4a063 100644
  			       fmt_mac, ehost, eproto);
  		return;
  	}
-@@ -6222,6 +6288,8 @@ static struct zmeshd_state *zmeshd_state_alloc(void)
+@@ -6263,6 +6329,8 @@ static struct zmeshd_state *zmeshd_state_alloc(void)
  	st->intent.akm_mask = parse_encryption_akm("sae-mixed");
  	st->intent.channel_2g = 6U;
  	st->intent.channel_5g = 36U;
@@ -225,30 +225,30 @@ index fcc7d3c4..5cb4a063 100644
  	st->intent.roam_11k = true;
  	st->intent.roam_11v = true;
 diff --git a/package/zte/ferro-web/Makefile b/package/zte/ferro-web/Makefile
-index 0ea1e553..640400bd 100644
+index 0f34101a..07213aa6 100644
 --- a/package/zte/ferro-web/Makefile
 +++ b/package/zte/ferro-web/Makefile
 @@ -2,7 +2,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=ferro-web
--PKG_VERSION:=4.5
-+PKG_VERSION:=4.5.4
+-PKG_VERSION:=4.6.1
++PKG_VERSION:=4.6.1.1
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  PKG_FILE_DEPENDS:=$(CURDIR)/index.html $(CURDIR)/src $(CURDIR)/scripts $(CURDIR)/files
 diff --git a/package/zte/ferro-web/package.json b/package/zte/ferro-web/package.json
-index 85969102..25ecf664 100644
+index 0bb8f253..e329c0cd 100644
 --- a/package/zte/ferro-web/package.json
 +++ b/package/zte/ferro-web/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "ferro-web",
--  "version": "4.5.0",
-+  "version": "4.5.4",
+-  "version": "4.6.1",
++  "version": "4.6.1.1",
    "private": true,
    "type": "module",
-   "description": "FerroOS 4.5 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
+   "description": "FerroOS 4.6.1 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
 diff --git a/package/zte/ferro-web/scripts/build.mjs b/package/zte/ferro-web/scripts/build.mjs
 index 8a14afea..4222028b 100644
 --- a/package/zte/ferro-web/scripts/build.mjs
@@ -527,38 +527,38 @@ index fc6e390f..45cc4283 100644
    { domain: 'security', domainTitle: '安全与代理', route: 'security/vpn', title: 'VPN 组网 (WireGuard / IPsec)', keywords: 'vpn wireguard ipsec 隧道 异地组网' },
    { domain: 'security', domainTitle: '安全与代理', route: 'security/firewall', title: '防火墙与自定义规则', keywords: '防火墙 规则 端口 放行 拦截' },
 diff --git a/package/zte/ferro-web/src/shell/app-shell.js b/package/zte/ferro-web/src/shell/app-shell.js
-index 81233954..7d668ed1 100644
+index d2a01381..04aca0fd 100644
 --- a/package/zte/ferro-web/src/shell/app-shell.js
 +++ b/package/zte/ferro-web/src/shell/app-shell.js
-@@ -481,7 +481,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+@@ -486,7 +486,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
        sbModelEl.textContent = board.model;
      }
      if (sbUptimeEl) {
--      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.5';
-+      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.5.4';
+-      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1';
++      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.1';
        if (sbUptimeEl.textContent !== upTxt) sbUptimeEl.textContent = upTxt;
      }
    }
-@@ -510,7 +510,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+@@ -515,7 +515,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
        { class: 'sb-brand' },
        renderBrandLogoSvg(),
        h('strong', null, 'FerroOS'),
--      h('span', { class: 'sb-ver' }, '4.5')
-+      h('span', { class: 'sb-ver' }, '4.5.4')
+-      h('span', { class: 'sb-ver' }, '4.6.1')
++      h('span', { class: 'sb-ver' }, '4.6.1.1')
      );
  
      const groups = [
-@@ -588,7 +588,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
+@@ -593,7 +593,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
      }
  
      sbModelEl = h('b', null, board.model);
--    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.5');
-+    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.5.4');
+-    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1');
++    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.1');
      const deviceCard = h(
        'div',
        { class: 'sb-device-wrap' },
 diff --git a/package/zte/ferro-web/src/views/clients/index.js b/package/zte/ferro-web/src/views/clients/index.js
-index ee25535c..2f206eb0 100644
+index 97960d53..3cf206ee 100644
 --- a/package/zte/ferro-web/src/views/clients/index.js
 +++ b/package/zte/ferro-web/src/views/clients/index.js
 @@ -21,7 +21,7 @@ import {
@@ -589,16 +589,16 @@ index ee25535c..2f206eb0 100644
  const cliDot = (c) => dot(c.blocked ? 'danger' : c.online === false ? '' : 'ok');
  const isMg = (c) => Boolean(c.blocked || isLim(c) || c.conn_limit_rule || c.schedule_count > 0);
  const badGrpSc = (x) => Boolean((x.group_id || x.group_name) && x.target_mac === 'all' && !arr(x.target_macs).length);
-@@ -131,7 +131,7 @@ function mergeClients(raws, lims, notes, groups, conns, scheds) {
-     const host = raw?.hostname && raw.hostname !== '*' ? String(raw.hostname).trim() : '';
+@@ -133,7 +133,7 @@ function mergeClients(raws, lims, notes, groups, conns, scheds) {
+     const cleanHost = dhcpHost || (nick && host === nick ? '' : host);
      const mine = sMac.get(mac) || [];
      return {
--      ...raw, mac, display_name: nick || host || '未命名设备', nickname: nick, raw_hostname: host,
-+      ...raw, mac, display_name: nick || identifyDevice(host, mac).name, nickname: nick, raw_hostname: host,
+-      ...raw, mac, display_name: nick || host || '未命名设备', nickname: nick, dhcp_hostname: dhcpHost, raw_hostname: cleanHost,
++      ...raw, mac, display_name: nick || identifyDevice(host, mac).name, nickname: nick, dhcp_hostname: dhcpHost, raw_hostname: cleanHost,
        ...ratePair(lim || raw),
        hw_slot_index: lim ? lim.slot : (raw.hw_slot_index ?? null),
        limit_programmed: lim ? lim.programmed : null,
-@@ -799,7 +799,7 @@ export async function renderView(ctx, subRoute) {
+@@ -812,7 +812,7 @@ export async function renderView(ctx, subRoute) {
        if (s.loadErr) eHost.appendChild(el('div', 'alert alert-warn spread', el('div', 0, el('strong', 'alert-title', '加载失败'), el('div', 'alert-body', s.loadErr)), B('重试', 'btn-sm', reload)));
        putTiles([
          ['在线终端', String(on), blk ? `共 ${all.length} 台 · 拉黑 ${blk}` : `共 ${all.length} 台`, 'ok'],
@@ -608,19 +608,19 @@ index ee25535c..2f206eb0 100644
          ['硬件限速槽位', `${s.limitsUsed}/${s.limitsMax}`, s.limitsUsed ? `硬表 ${s.limitsProg} · 离线 ${s.limitsOff}` : 'ZX279133 令牌桶', s.limitsUsed >= 28 ? 'warn' : 'neutral'],
        ]);
 diff --git a/package/zte/ferro-web/src/views/lab/index.js b/package/zte/ferro-web/src/views/lab/index.js
-index 5739f4b9..14416cbe 100644
+index a88a23c6..a7a6368f 100644
 --- a/package/zte/ferro-web/src/views/lab/index.js
 +++ b/package/zte/ferro-web/src/views/lab/index.js
-@@ -223,7 +223,7 @@ function buildHwDiag(ctx, st, act) {
-   }
+@@ -234,7 +234,7 @@ function buildHwDiag(ctx, st, act) {
    if (errs.length) root.appendChild(actAlert('warn', `部分遥测接口采集失败（${errs.length} 项）`, errs.map((e) => `${e.label}(${e.message})`).join(' · '), '重试', act.onRefresh));
+   if (l2Unmapped > 0) root.appendChild(actAlert('warn', `光猫 L2 硬件桥被拒 (${l2RejReason || 'pon_omci_unmapped'})`, `${l2RejDev || 'br-wan-bridge'} 当前走 CPU 软桥接；开启 l2br_epon_untagged / l2br_gpon_untagged 可启用硬件直通。`, '流控 →', go(ctx, 'traffic/qos')));
    if (hwZero) root.appendChild(actAlert('warn', '活跃连接尚未命中 NPU 硬件流表', `活跃 ${fi(ctTot)} 条，硬件流 0（软快转 ${fi(ctSw)}）。`, '流控 →', go(ctx, 'traffic/qos')));
 -  if (mloWarn || deg.length) root.appendChild(actAlert('danger', deg.length ? `${deg.join(' / ')} 射频未广播` : 'MLO 未就绪', cat(num(mlo?.links) !== null && `MLO ${mlo.links}/2`, mlo?.reason || mlo?.last_error || '核查信道频宽'), 'Wi-Fi →', go(ctx, 'wireless/radios')));
 +  if (mloWarn || deg.length) root.appendChild(actAlert('danger', deg.length ? `${deg.join(' / ')} 射频未广播` : 'MLO 未就绪', cat(num(mlo?.links) !== null && `MLO ${mlo.links}/2`, mlo?.reason || mlo?.last_error || '核查信道频宽'), 'Wi-Fi →', go(ctx, 'wireless/mesh')));
  
    const sTone = tTone(tSoc);
    root.appendChild(
-@@ -282,7 +282,7 @@ function buildHwDiag(ctx, st, act) {
+@@ -293,7 +293,7 @@ function buildHwDiag(ctx, st, act) {
        D('spread', S('mono hint', b.summary), DS(null, 'text-align:right', h('strong', { class: 'mono', style: `font-size:16px;color:${col}` }, fp(b.pkts)), D('hint mono', b.batches !== null ? `${fi(b.batches)}批` : '--')))
      );
    const woeCard = renderCard(
@@ -630,7 +630,7 @@ index 5739f4b9..14416cbe 100644
        bRow('2.4 GHz', b24, 'var(--blue)'),
        bRow('5 GHz', b5, 'var(--green)'),
 diff --git a/package/zte/ferro-web/src/views/overview/index.js b/package/zte/ferro-web/src/views/overview/index.js
-index 86e88e1d..8ea35526 100644
+index bd8b5d69..dc031d7a 100644
 --- a/package/zte/ferro-web/src/views/overview/index.js
 +++ b/package/zte/ferro-web/src/views/overview/index.js
 @@ -9,7 +9,7 @@ import {
@@ -689,16 +689,16 @@ index 86e88e1d..8ea35526 100644
  }
  
  function extractSys(ov) {
-@@ -127,7 +112,7 @@ function extractSys(ov) {
-     mTot, mAv, mUsed, mPct: mem.used_pct != null ? clamp(mem.used_pct) : mTot > 0 ? clamp((mUsed / mTot) * 100) : 0,
+@@ -137,7 +122,7 @@ function extractSys(ov) {
      hwTot, hwF, ddrF: +(off.hw_flows ?? hwF), hwR: fmtHwOffloadRatio(hwF, hwTot),
-     zcU: +(off.zcam_used ?? ov?.npu?.zcam_used ?? 0), zcC: +(off.zcam_capacity ?? ov?.npu?.zcam_capacity ?? 5120) || 5120,
--    therms: [th.soc_c, th.wifi5_c, th.wifi24_c, th.optical_c],
-+    therms: [th.soc_c, th.optical_c],
+     l2brPonBridges, l2brD13uArmed, l2brUnmappedRejects, offloadReceipt, l2Rejected, l2Active,
+     zcU: +(off.zcam_used ?? npuTop.zcam_used ?? 0), zcC: +(off.zcam_capacity ?? npuTop.zcam_capacity ?? 5120) || 5120,
+-    therms: [th.soc_c ?? npu.system?.temp_cpu_c, th.wifi5_c ?? npu.system?.temp_wifi5_c, th.wifi24_c ?? npu.system?.temp_wifi24_c, th.optical_c],
++    therms: [th.soc_c ?? npu.system?.temp_cpu_c, th.optical_c],
    };
  }
  
-@@ -194,12 +179,11 @@ function buildPorts(ctx, ov, fttr) {
+@@ -204,12 +189,11 @@ function buildPorts(ctx, ov, fttr) {
  
    const hasSfp = npu.sfp_combo === true, sfpOn = hasSfp && Boolean(npu.sfp_active), sfpIn = hasSfp && Boolean(npu.sfp_present);
    const sfpMode = String(npu.sfp_mode || 'eth');
@@ -713,7 +713,7 @@ index 86e88e1d..8ea35526 100644
    out.push({ ...ponR, name: 'pon', label: pi.short, up: ponUp, cap: ponCap, sub: ponUp ? (pi.online ? `${ponCap.split('/')[0]} · ${pi.stateTag}` : portSpeed({ ...ponR, up: true })) : '未接入' });
  
    if (hasFttr) {
-@@ -218,14 +202,19 @@ function buildPorts(ctx, ov, fttr) {
+@@ -228,14 +212,19 @@ function buildPorts(ctx, ov, fttr) {
      });
    }
  
@@ -735,7 +735,7 @@ index 86e88e1d..8ea35526 100644
    return out;
  }
  
-@@ -254,25 +243,24 @@ function openNodeModal(ctx, kind, ov) {
+@@ -264,25 +253,24 @@ function openNodeModal(ctx, kind, ov) {
      ]);
    } else if (kind === 'wifi') {
      const rf = (v) => (v === true ? '运行' : v === false ? '未运行' : '未采集');
@@ -760,13 +760,13 @@ index 86e88e1d..8ea35526 100644
          ['运行', home.device?.uptime_sec != null ? fmtDuration(home.device.uptime_sec) : '--', 1],
          ['双核', `CPU0 ${m.c0 ?? '--'}% · CPU1 ${m.c1 ?? '--'}%${m.mhz0 ? ` (${m.mhz0}M)` : ''}`, 1],
          ['内存', m.mTot > 0 ? `可用 ${mb(m.mAv)}/${mb(m.mTot)} MB` : '--', 1],
-         ['NPU', m.hwF > 0 ? `硬解 ${m.hwR.text} · ZCAM ${m.zcU}/${m.zcC}` : m.hwR.text, 1],
+         ['NPU', m.l2Rejected ? `L2 桥被拒 (pon_omci_unmapped)${m.hwF > 0 ? ` · 硬解 ${m.hwR.text}` : ''}` : m.hwF > 0 ? `硬解 ${m.hwR.text} · ZCAM ${m.zcU}/${m.zcC}` : m.l2Active ? `L2 硬件桥 (${m.l2brPonBridges})` : m.hwR.text, 1],
 -        ['无线 / NAT', `${wf.badge} · ${m.off.fullcone_active === true ? 'FullCone' : m.off.fullcone_active === false ? '标准 NAT' : '未采集'}`],
 +        ['Mesh / NAT', `${wf.badge} · ${m.off.fullcone_active === true ? 'FullCone' : m.off.fullcone_active === false ? '标准 NAT' : '未采集'}`],
        ]));
    }
    ctx.store.openModal(title, body, modalFooter(ctx, ...links));
-@@ -351,7 +339,7 @@ function openAppModal(ctx, a) {
+@@ -361,7 +349,7 @@ function openAppModal(ctx, a) {
      modalHero(renderAppIconSvg(a.name, a.catId), a.name, `${a.catName} · ${a.deviceCount > 0 ? `${a.deviceCount} 台` : '本机网关'}${rate ? ` · ${rate}` : ''}`),
      list.length
        ? el('div', 'app-dev-list', ...list.map((d) => el('div', 'app-dev-row',
@@ -775,7 +775,7 @@ index 86e88e1d..8ea35526 100644
            el('span', 'adr-stat mono', d.liveBps > 0 ? fmtBitRate(d.liveBps) : d.deltaBytes > 0 ? fmtBytes(d.deltaBytes) : '活跃'))))
        : el('div', 'empty-box', '由本机网关发起或暂未归属终端')
    ), modalFooter(ctx, ['traffic/apps', '应用管控 →', true]));
-@@ -364,7 +352,7 @@ function openClientModal(ctx, c) {
+@@ -374,7 +362,7 @@ function openClientModal(ctx, c) {
    ctx.store.openModal(`设备 · ${n}`, el('div', 'stack',
      modalHero(renderDeviceIconSvg(n, w ? 'wifi' : 'wired', m), n, `${c.ip || '--'} · ${c.mac || '--'}`, renderBadge(c.blocked ? 'danger' : 'ok', c.blocked ? '已断网' : '在线')),
      kvDl([
@@ -784,18 +784,18 @@ index 86e88e1d..8ea35526 100644
        ['信号', c.signal_dbm != null ? `${c.signal_dbm} dBm${c.snr != null ? ` (SNR ${c.snr})` : ''}` : w ? '已关联' : '有线直连', 1],
        ['速率', link, 1], ['连接 / 硬解', `${c.active_conns ?? 0} · 硬解 ${c.hw_offload_conns ?? 0}`, 1],
        ['限速', lim ? `↓${fmtBitRate(c.download_bit_s)} / ↑${fmtBitRate(c.upload_bit_s)}` : '未限速', 1],
-@@ -416,8 +404,8 @@ function createHeroCtrl(ctx, getOv) {
+@@ -426,8 +414,8 @@ function createHeroCtrl(ctx, getOv) {
  
      const [tone, ht, nextR, ctaT, ctaC] = !netUp
        ? ['danger', '外网未连接', 'wan/multiwan', '宽带设置 →', 'btn btn-sm btn-primary']
 -      : wf.degraded ? ['warn', wf.badge, 'wireless/radios', '检查无线设置 →', 'btn btn-sm btn-primary']
--      : ['ok', wf.wifi7.active ? '网络正常 · Wi-Fi 7 MLO' : pi.online ? `网络正常 · ${pi.short} ${pi.stateTag}` : '网络正常', 'clients/list', '终端管理 →', 'btn btn-sm btn-ghost'];
+-      : ['ok', wf.wifi7.active ? '网络正常 · Wi-Fi 7 MLO' : home.internet?.bridge_mode ? '网络正常 · 光猫桥接' : pi.online ? `网络正常 · ${pi.short} ${pi.stateTag}` : '网络正常', 'clients/list', '终端管理 →', 'btn btn-sm btn-ghost'];
 +      : wf.degraded ? ['warn', wf.badge, 'wireless/mesh', '检查 Mesh 组网 →', 'btn btn-sm btn-primary']
 +      : ['ok', pi.online ? `网络正常 · ${pi.short} ${pi.stateTag}` : '网络正常', 'clients/list', '终端管理 →', 'btn btn-sm btn-ghost'];
      route = nextR; txt(cta, ctaT); cls(cta, ctaC);
      cls(bdg, `badge badge-${tone}`); cls(dot, `status-dot is-${tone}`); txt(lbl, ht);
  
-@@ -574,7 +562,7 @@ function createSiliconCtrl(ctx) {
+@@ -590,7 +578,7 @@ function createSiliconCtrl(ctx) {
  /* ── Tier 3: Physical Ports + Active Live Apps Wall ── */
  
  function createPortsCtrl(ctx, getOv) {
@@ -804,7 +804,7 @@ index 86e88e1d..8ea35526 100644
    const card = renderCard(cardHead('物理端口', bdg, ghostNav(ctx, 'wan/interfaces', '管理接口 →')), grid);
    let key = '', map = new Map();
  
-@@ -709,8 +697,8 @@ function createClientsCtrl(ctx) {
+@@ -725,8 +713,8 @@ function createClientsCtrl(ctx) {
        {
          key: 'hostname', label: '设备',
          render: (c) => {
@@ -815,7 +815,7 @@ index 86e88e1d..8ea35526 100644
              h('div', { style: 'min-width:0' },
                h('div', { class: 'row', style: 'gap:6px;font-weight:620' }, el('span', null, n), c.download_bit_s > 0 || c.upload_bit_s > 0 ? renderBadge('warn', '限速') : null, c.blocked ? renderBadge('danger', '断网') : null),
                h('div', { class: 'mono', style: 'font-size:11.5px;color:var(--muted)' }, c.mac || '--')));
-@@ -721,7 +709,7 @@ function createClientsCtrl(ctx) {
+@@ -737,7 +725,7 @@ function createClientsCtrl(ctx) {
          key: 'access_type', label: '接入',
          render: (c) => {
            const s = String(c.wifi_standard || '');
@@ -824,7 +824,7 @@ index 86e88e1d..8ea35526 100644
          },
        },
        {
-@@ -827,17 +815,17 @@ function renderResourcesBody(ctx, ov) {
+@@ -843,17 +831,17 @@ function renderResourcesBody(ctx, ov) {
    const list = Array.isArray((m.npu.wifi || m.home.wifi)?.bands) ? (m.npu.wifi || m.home.wifi).bands : [];
    const cc = String(m.off.tcp_cc || ''), fc = m.off.fullcone_active;
    const bento = (t, r, ...ch) => el('div', 'res-bento', r ? el('div', 'spread', el('span', 'stat-label', t), r) : el('span', 'stat-label', t), ...ch);
@@ -845,7 +845,7 @@ index 86e88e1d..8ea35526 100644
      el('div', 'grid-2 res-mid', cpuCard, memCard), engCard);
  }
  
-@@ -936,7 +924,7 @@ export async function renderView(ctx, subRoute) {
+@@ -952,7 +940,7 @@ export async function renderView(ctx, subRoute) {
          if (lastCl !== cl) { lastCl = cl; clients.update(cl); hero.update(curOv, cl); }
        }).catch((e) => { if (alive()) clients.update(cl, String(e?.message || e || '加载失败')); });
      }
@@ -855,10 +855,10 @@ index 86e88e1d..8ea35526 100644
      }).catch(() => {});
      subscribeLive(ctx, wrap, 'overview', (st, ch) => {
 diff --git a/package/zte/ferro-web/src/views/security/index.js b/package/zte/ferro-web/src/views/security/index.js
-index 3fb6dee5..7cee454e 100644
+index 7510960c..f9ac33b3 100644
 --- a/package/zte/ferro-web/src/views/security/index.js
 +++ b/package/zte/ferro-web/src/views/security/index.js
-@@ -336,7 +336,7 @@ async function renderFirewallView(ctx) {
+@@ -372,7 +372,7 @@ async function renderFirewallView(ctx) {
      ]);
  
      const swF = mkSwitch('软件流量卸载', '内核快速转发', def.sw, (c) => { if (!c) hwF.chk.checked = false; }, rp);
@@ -867,7 +867,7 @@ index 3fb6dee5..7cee454e 100644
      const synS = mkSwitch('SYN Flood 防护', '拦截半连接泛洪', def.syn, null, rp);
      const fcS = mkSwitch('FullCone 锥形 NAT', '提升联机与 P2P 穿透', def.fc, null, rp);
      const inS = mkSelect(POLICY_OPTS, def.input, { disabled: rp });
-@@ -351,6 +351,26 @@ async function renderFirewallView(ctx) {
+@@ -387,6 +387,26 @@ async function renderFirewallView(ctx) {
        }, h('div', { class: 'grid-2' }, hwF.row, swF.row, synS.row, fcS.row), fgrid(mkField('默认入站', inS), mkField('默认出站', outS), mkField('默认转发', fwdS)), spread(muted('过滤规则优先于流表准入执行。'), saveB)))
        : renderLoadError('防火墙策略加载失败', fwRes.reason, reload);
  
@@ -894,7 +894,7 @@ index 3fb6dee5..7cee454e 100644
      const subHost = stk();
      const paintSub = () => {
        clearEl(subHost);
-@@ -403,7 +423,7 @@ async function renderFirewallView(ctx) {
+@@ -439,7 +459,7 @@ async function renderFirewallView(ctx) {
        }
      };
      paintSub();
@@ -903,7 +903,7 @@ index 3fb6dee5..7cee454e 100644
    });
    await refresh();
    return host;
-@@ -499,7 +519,18 @@ async function renderNatView(ctx) {
+@@ -535,7 +555,18 @@ async function renderNatView(ctx) {
      const dmzB = subBtn('保存 DMZ', rp);
      const saveDmz = async (enabled, ip) => { await ctx.api.post(`${SEC_API}nat`, { action: 'set_dmz', enabled, dest_ip: ip, src_zone: dmzZ }, LONG_OPTS); ctx.store.toast(enabled ? `DMZ 已指向 ${ip}` : 'DMZ 已关闭', 'ok'); await reload(); };
  
@@ -924,7 +924,7 @@ index 3fb6dee5..7cee454e 100644
        h('form', {
          class: 'stack',
 diff --git a/package/zte/ferro-web/src/views/services/index.js b/package/zte/ferro-web/src/views/services/index.js
-index d088a6ca..51969c46 100644
+index bc993f7d..bc90a048 100644
 --- a/package/zte/ferro-web/src/views/services/index.js
 +++ b/package/zte/ferro-web/src/views/services/index.js
 @@ -11,7 +11,7 @@ import { renderPortalTab, renderPppoeServerTab } from '../security/gateway.js';
@@ -934,9 +934,9 @@ index d088a6ca..51969c46 100644
 -const API = { dhcp: `${S}dhcp`, dns: `${S}dns`, lan: `${S}lan`, rt: `${S}routes`, ddns: `${S}ddns`, upnp: `${S}upnp`, st: `${S}storage`, ft: `${S}filetransfer`, tl: `${S}tools`, ifs: '/api/wan/interfaces' };
 +const API = { dhcp: `${S}dhcp`, dns: `${S}dns`, lan: `${S}lan`, rt: `${S}routes`, ddns: `${S}ddns`, upnp: `${S}upnp`, st: `${S}storage`, ft: `${S}filetransfer`, tl: `${S}tools`, ifs: '/api/wan/interfaces', guard: '/api/wan/public-ip-guard' };
  const DNS_PRE = [['阿里', '223.5.5.5'], ['腾讯', '119.29.29.29'], ['114DNS', '114.114.114.114'], ['Cloudflare', '1.1.1.1']];
- const DDNS_SVCS = ['cloudflare.com-v4', 'alidns.com', 'dnspod.cn', 'duckdns.org', 'no-ip.com', 'dynv6.com'];
- const LTO = { timeoutMs: 60000 }, STO = { timeoutMs: 30000 };
-@@ -455,7 +455,7 @@ async function renderAccess(c, vs) {
+ const DDNS_BUILT_IN = new Set(['duckdns.org', 'dynv6.com', '3322.org', 'oray.com']);
+ const DDNS_SVCS = [
+@@ -481,7 +481,7 @@ async function renderAccess(c, vs) {
  // 5. DDNS & UPnP
  // ============================================================================
  async function renderDdns(c, rel) {
@@ -945,7 +945,7 @@ index d088a6ca..51969c46 100644
    const list = dOk ? arr(dd.services || dd.entries) : [], ls = uOk ? arr(up.leases) : [], uOn = uOk && Boolean(up.enabled);
  
    function openDdns(ex = null) {
-@@ -485,7 +485,24 @@ async function renderDdns(c, rel) {
+@@ -530,7 +530,24 @@ async function renderDdns(c, rel) {
    let uBusy = false;
    const togU = busy(c, async () => { if (uBusy) return; uBusy = true; try { await post(c, API.upnp, { enabled: !uOn }, { ok: uOn ? 'UPnP 已停用' : 'UPnP 已启用', rel }); } finally { uBusy = false; } }, () => up.installed === false);
  
@@ -971,10 +971,10 @@ index d088a6ca..51969c46 100644
        dd.installed === false ? al('warn', '未安装 ddns-scripts', '请先在软件商店安装。') : null,
        tbl([
 diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
-index 80928599..668d126e 100644
+index 85af081c..98b414ad 100644
 --- a/package/zte/ferro-web/src/views/system/index.js
 +++ b/package/zte/ferro-web/src/views/system/index.js
-@@ -293,8 +293,8 @@ function mountProbe(ctx, host, getCard, { waitSec = 60, title, detail, prevBootI
+@@ -307,8 +307,8 @@ function mountProbe(ctx, host, getCard, { waitSec = 60, title, detail, prevBootI
        const rem = Math.max(0, waitSec - sec);
        fill.style.width = `${Math.min(98, Math.max(4, Math.round((sec / waitSec) * 100)))}%`;
        cdEl.textContent = rem > 0 ? `预计剩余 ${rem} 秒` : (seenDown ? '等待控制面恢复…' : '等待设备重启确认…');
@@ -985,16 +985,16 @@ index 80928599..668d126e 100644
      }, 1000);
    }
    return stop;
-@@ -345,7 +345,7 @@ function genCard(ctx, g, genErr, ota, reload) {
-       fld('地区与时区', zSel),
-       fld('POSIX 时区', tIn, hint('切换地区自动同步')),
+@@ -367,7 +367,7 @@ function genCard(ctx, g, genErr, ota, reload) {
+       swRow('NTP 时间同步', g.current_time_utc ? `UTC ${g.current_time_utc}` : '自动校时', ntpChk),
+       fld('NTP 服务器', ntpIn, hint('多个地址用逗号或空格分隔')),
        h('div', { class: 'soft-panel spread', style: { gap: '10px' } },
 -        h('div', null, h('div', { style: { fontWeight: 600, fontSize: '13.5px' } }, '一键满速优化向导'), hint('Wi-Fi 7 固定信道、NPU 卸载与 DNS 体检')),
 +        h('div', null, h('div', { style: { fontWeight: 600, fontSize: '13.5px' } }, '一键满速优化向导'), hint('Mesh AP 频宽、NPU 卸载与 DNS 体检')),
          mkB('打开向导', 'btn-sm', () => ctx.store.navigate('system/setup'))
        )
      )
-@@ -510,15 +510,15 @@ function localFlashSec(ctx, ota, g) {
+@@ -532,15 +532,15 @@ function localFlashSec(ctx, ota, g) {
          if (stopP) stopP();
          ph = 'flashing';
          stopP = mountProbe(ctx, host, () => wrap, {
@@ -1014,7 +1014,7 @@ index 80928599..668d126e 100644
        kv([['固件', stg.filename || fName, MN_B], ['大小', fmtBytes(stg.size_bytes || tot), MN], ['SHA-256', stg.sha256 || '--', MN_S], ['策略', keep ? '保留配置' : '清除配置']])
      ), mFoot(ctx, go));
 diff --git a/package/zte/ferro-web/src/views/system/setup.js b/package/zte/ferro-web/src/views/system/setup.js
-index a32d4e7e..18af7b51 100644
+index a7f6bba8..9442ead6 100644
 --- a/package/zte/ferro-web/src/views/system/setup.js
 +++ b/package/zte/ferro-web/src/views/system/setup.js
 @@ -14,10 +14,10 @@ const RO = '只读回放模式禁止写入';
@@ -1053,16 +1053,16 @@ index a32d4e7e..18af7b51 100644
        if (say) toast('体检完成', 'ok');
      } catch (e) { st.err = String(e?.message || e || '接口不可用'); if (say) toast(`体检失败：${st.err}`, 'danger'); }
      finally { st.load = false; paint(true); }
-@@ -266,7 +263,7 @@ export async function renderSetupWizardView(ctx) {
-     const mlo = resolveSetupMlo(st.audit?.current || {});
+@@ -268,7 +265,7 @@ export async function renderSetupWizardView(ctx) {
+     const togglingMlo = Boolean(f.wifi_optimize && effWifiMlo !== Boolean(mlo.managed));
      const b = {
        ...f, down_mbps: clp(f.down_mbps, 10, 10000, 1000), up_mbps: clp(f.up_mbps, 5, 10000, 50),
--      wifi_mlo: f.wifi_optimize && ((mlo.pending || mlo.thirdParty || (!mlo.managed && mlo.requiredConfirmations.length > 0)) ? mlo.managed : (f.wifi_mlo ? (mlo.managed || mlo.canEnable) : (mlo.managed && !mlo.canDisable))),
+-      wifi_mlo: effWifiMlo,
 +      wifi_mlo: f.wifi_optimize && f.wifi_mlo && (st.audit?.current?.mesh_mode === true || st.audit?.current?.wifi_mlo_supported !== false),
        pppoe_user: f.wan_action === 'pppoe' ? String(f.pppoe_user || '').trim() : '', pppoe_pass: f.wan_action === 'pppoe' ? String(f.pppoe_pass || '') : '',
-       wifi_ssid: f.wifi_optimize ? String(f.wifi_ssid || '').trim() : '', wifi_password: f.wifi_optimize ? String(f.wifi_password || '') : '',
+       wifi_ssid: (f.wifi_optimize && !togglingMlo) ? String(f.wifi_ssid || '').trim() : '', wifi_password: (f.wifi_optimize && !togglingMlo) ? String(f.wifi_password || '') : '',
      };
-@@ -311,7 +308,7 @@ export async function renderSetupWizardView(ctx) {
+@@ -313,7 +310,7 @@ export async function renderSetupWizardView(ctx) {
      const f = st.f;
      const sum = [
        `${pName(f.profile)} (${f.down_mbps}M/${f.up_mbps}M)`,
@@ -1071,7 +1071,7 @@ index a32d4e7e..18af7b51 100644
        f.hw_offload_optimize ? 'NPU 卸载 + IRQ 隔离' : '加速不变',
        f.dns_optimize ? `DNS: ${DNS.find((d) => d[0] === f.dns_preset)?.[1] || f.dns_preset}` : 'DNS 不变',
      ].join('；');
-@@ -358,38 +355,21 @@ export async function renderSetupWizardView(ctx) {
+@@ -360,42 +357,21 @@ export async function renderSetupWizardView(ctx) {
  
    function step2() {
      const c = st.audit?.current || {}; const f = st.f; const dis = ro();
@@ -1100,16 +1100,22 @@ index a32d4e7e..18af7b51 100644
 -        mlo.warning ? A('warn', 'MLO 状态提醒', mlo.warning) : null,
 -        mlo.lastError ? A('danger', 'MLO 上次操作失败', mlo.lastError) : null,
 -        swRow('5G 160MHz 与固定信道', `当前 ${c.wifi_5g_htmode || NA} · ${c.wifi_country || NA}`, chk('wifi_optimize', true, dis)),
--        swRow('Wi-Fi 7 MLO 双频聚合', mloDesc, chk('wifi_mlo', false, mloDis)),
+-        swRow('Wi-Fi 7 MLO 双频聚合', mloDesc, chk('wifi_mlo', true, mloDis)),
+-        f.wifi_optimize ? (() => {
+-          const effMlo = (mlo.pending || mlo.thirdParty || (!mlo.managed && mlo.requiredConfirmations.length > 0)) ? mlo.managed : (f.wifi_mlo ? (mlo.managed || mlo.canEnable) : (mlo.managed && !mlo.canDisable));
+-          const togglingMlo = Boolean(effMlo !== Boolean(mlo.managed));
+-          return dv('forge-fold',
+-            dv('spread', h('strong', null, '修改主 Wi-Fi（可选）'), B(togglingMlo ? 'warn' : 'info', togglingMlo ? '切换 MLO 时暂禁改名/改密' : '仅作用于主 Wi-Fi / MLO，不影响访客与 IoT 热点')),
+-            dv('form-grid',
+-              field('wifi_ssid', '主 Wi-Fi 名称', 'wifi', okSsid, { maxlength: 32, disabled: dis || togglingMlo, placeholder: togglingMlo ? '完成 MLO 切换后可单独修改' : (c.wifi_ssid || '留空不变') }).el,
+-              field('wifi_password', '主 Wi-Fi 密码', 'lock', okKey, { disabled: dis || togglingMlo, placeholder: togglingMlo ? '完成 MLO 切换后可单独修改' : '8–63 字节，留空不变' }, 'fPw').el));
+-        })() : null),
 +        A('info', 'Mesh AP 满速配置', '本机无无线，子节点 AP 提供 Wi-Fi。应用后下发 5G 80MHz / 2.4G 20MHz，信道与功率在 Mesh 组网页调整。'),
 +        swRow('Mesh AP 频宽优化（5G 80MHz · 2.4G 20MHz）', `当前下发 5G:${c.wifi_5g_htmode || '自动'}`, chk('wifi_optimize', true, dis)),
 +        swRow('Mesh 无缝漫游 + 频段引导（802.11r/k/v）', '开启后同步全部子节点', chk('wifi_mlo', false, mloDis)),
-         f.wifi_optimize ? dv('forge-fold',
--          dv('spread', h('strong', null, '修改主 Wi-Fi（可选）'), B('info', '仅作用于主 Wi-Fi / MLO，不影响访客与 IoT 热点')),
++        f.wifi_optimize ? dv('forge-fold',
 +          dv('spread', h('strong', null, '修改 Mesh AP 信号（可选）'), B('info', '留空保持现状，不让家中设备重新连网')),
-           dv('form-grid',
--            field('wifi_ssid', '主 Wi-Fi 名称', 'wifi', okSsid, { maxlength: 32, placeholder: c.wifi_ssid || '留空不变' }).el,
--            field('wifi_password', '主 Wi-Fi 密码', 'lock', okKey, { placeholder: '8–63 字节，留空不变' }, 'fPw').el)) : null),
++          dv('form-grid',
 +            field('wifi_ssid', 'AP 信号名称', 'wifi', okSsid, { maxlength: 32, placeholder: c.wifi_ssid || '留空不变' }).el,
 +            field('wifi_password', 'AP Wi-Fi 密码', 'lock', okKey, { placeholder: '8–63 字节，留空不变' }, 'fPw').el)) : null),
        dv('stack forge-stagger forge-d2',
@@ -1152,7 +1158,7 @@ index 30d131fe..36e7d789 100644
 +  return renderMeshTab(ctx);
  }
 diff --git a/package/zte/ferro-web/src/views/wireless/mesh.js b/package/zte/ferro-web/src/views/wireless/mesh.js
-index 3ec02383..1566d836 100644
+index 294951a4..5f9b789f 100644
 --- a/package/zte/ferro-web/src/views/wireless/mesh.js
 +++ b/package/zte/ferro-web/src/views/wireless/mesh.js
 @@ -10,8 +10,8 @@ import { UI_ICONS } from '../../lib/icons.js';
@@ -1184,7 +1190,7 @@ index 3ec02383..1566d836 100644
    });
    ctx.store.openModal(
      item ? `纳管子节点 · ${item.name || item.model || item.ip || macOf(item)}` : '手动纳管设备',
-@@ -418,7 +418,7 @@ function svgTopo(ctx, topo, expSet, onToggle, d, arch, aCfg, ro, reload, cliErr,
+@@ -437,7 +437,7 @@ function svgTopo(ctx, topo, expSet, onToggle, d, arch, aCfg, ro, reload, cliErr,
    const leg = (col, l, ds) => h('span', { class: 'row hint', style: { gap: '5px' } }, h('i', { style: { width: '13px', borderTop: `2px ${ds ? 'dashed' : 'solid'} ${col}` } }), l);
    return cls('stack',
      h('div', { style: { width: '100%', overflowX: 'auto', borderRadius: '12px', border: '1px solid var(--line)', background: 'var(--soft)', padding: '4px 0' } }, svg),
@@ -1193,7 +1199,7 @@ index 3ec02383..1566d836 100644
        cliErr ? h('span', { class: 'hint' }, `终端暂不可用（${cliErr}）`) : !kids.length ? h('span', { class: 'hint' }, '暂无子路由，网线直连或点击配对即可扩展。') : null)
    );
  }
-@@ -523,7 +523,17 @@ export async function renderMeshTab(ctx) {
+@@ -549,7 +549,17 @@ export async function renderMeshTab(ctx) {
      const ssid5I = inp({ disabled: ro, maxlength: 32, placeholder: '留空沿用主路由 5G SSID', value: String(d.ssid_5g || '') });
      const pass5I = pwIn(d.has_passphrase_5g ? '已保存，留空不改' : keepHint, ro);
      const blC = chk(d.blind_plug_wan, ro), oemC = chk(d.oem_direct_pair, ro), wpsC = chk(d.wps_gate_1905, ro);
@@ -1212,7 +1218,7 @@ index 3ec02383..1566d836 100644
      const uUsrI = inp({ disabled: ro, placeholder: 'root', value: d.ubus_user || 'root' });
      const uPasI = pwIn(d.has_ubus_pass ? '已存，留空不改' : 'OpenWrt / QWRT 纳管密码', ro);
      const clrU = chk(false, ro || !d.has_ubus_pass);
-@@ -560,8 +570,7 @@ export async function renderMeshTab(ctx) {
+@@ -586,8 +596,7 @@ export async function renderMeshTab(ctx) {
        : null;
  
      const zOnly = cls('stack',
@@ -1222,7 +1228,7 @@ index 3ec02383..1566d836 100644
        cls('grid-2', fld('OpenWrt / QWRT 纳管账号', uUsrI), fld('OpenWrt / QWRT 纳管密码', cls('stack', uPasI, d.has_ubus_pass ? h('label', { class: 'row hint' }, clrU, '清空已存纳管密码') : null))),
        protos.length ? row(6, h('span', { class: 'hint' }, '已加载协议：'), ...protos.map((p) => bdg(p.loaded !== false && p.enabled !== false ? 'info' : 'muted', `${p.label || p.name || P_MAP[p.id] || p.id}${p.rx_matched > 0 ? ` · ${p.rx_matched}` : ''}`))) : cls('hint', '协议模块在 Mesh 引擎运行后按需加载。')
      );
-@@ -592,7 +601,12 @@ export async function renderMeshTab(ctx) {
+@@ -618,7 +627,12 @@ export async function renderMeshTab(ctx) {
          const s2 = ssidI.value.trim(), s5 = ssid5I.value.trim(), badPw = (p) => p && (utf8Len(p) < 8 || utf8Len(p) > 63);
          if ((s2 && utf8Len(s2) > 32) || (!scC.checked && s5 && utf8Len(s5) > 32)) return ctx.store.toast('Wi-Fi 名称不能超过 32 字节', 'warn');
          if (badPw(passI.value) || (!scC.checked && badPw(pass5I.value))) return ctx.store.toast('Wi-Fi 密码需为 8–63 字节（留空保持不变）', 'warn');
@@ -1236,7 +1242,7 @@ index 3ec02383..1566d836 100644
          if (passI.value) body.passphrase = passI.value;
          if (!scC.checked) {
            let effS5 = s5;
-@@ -612,7 +626,7 @@ export async function renderMeshTab(ctx) {
+@@ -638,7 +652,7 @@ export async function renderMeshTab(ctx) {
            if (pass5I.value) body.passphrase_5g = pass5I.value;
          }
          if (archS.value !== 'prplmesh') {
@@ -1245,7 +1251,7 @@ index 3ec02383..1566d836 100644
            if (uPasI.value) body.ubus_pass = uPasI.value;
            else if (clrU.checked) body.clear_ubus_pass = true;
          }
-@@ -624,6 +638,10 @@ export async function renderMeshTab(ctx) {
+@@ -650,6 +664,10 @@ export async function renderMeshTab(ctx) {
        cls('grid-3', fld('组网引擎', archS), fld('节点角色', roleS), fld('回程策略', bhS)),
        swRow('双频合一 (Smart Connect)', '关闭后可独立配置 2.4G / 5G 同步网络', scC),
        wifiGrid,
@@ -1257,7 +1263,7 @@ index 3ec02383..1566d836 100644
        zOnly,
        cls('spread', h('span', { class: 'hint mono' }, d.al_mac ? `本机 AL ${d.al_mac}` : eng), saveB)
 diff --git a/package/zte/ferro-web/src/views/wireless/roaming.js b/package/zte/ferro-web/src/views/wireless/roaming.js
-index 53291ac0..68d1577f 100644
+index 018f8e26..7a3f3672 100644
 --- a/package/zte/ferro-web/src/views/wireless/roaming.js
 +++ b/package/zte/ferro-web/src/views/wireless/roaming.js
 @@ -29,7 +29,7 @@ const PRESETS = [
@@ -1269,7 +1275,7 @@ index 53291ac0..68d1577f 100644
    },
    {
      id: 'aggressive',
-@@ -142,7 +142,7 @@ export async function renderRoamingTab(ctx) {
+@@ -143,7 +143,7 @@ export async function renderRoamingTab(ctx) {
          if (hit) matched = preset;
        }
        selectedProfile = matched ? matched.id : 'custom';
@@ -1278,7 +1284,7 @@ index 53291ac0..68d1577f 100644
      }
  
      const bindRange = (numIn, rngIn) => {
-@@ -235,7 +235,7 @@ export async function renderRoamingTab(ctx) {
+@@ -242,7 +242,7 @@ export async function renderRoamingTab(ctx) {
          },
        },
        mloActive
@@ -1287,7 +1293,7 @@ index 53291ac0..68d1577f 100644
          : null,
        h(
          'div',
-@@ -267,7 +267,7 @@ export async function renderRoamingTab(ctx) {
+@@ -274,7 +274,7 @@ export async function renderRoamingTab(ctx) {
          h(
            'summary',
            null,
@@ -1296,7 +1302,7 @@ index 53291ac0..68d1577f 100644
          ),
          h(
            'div',
-@@ -275,8 +275,8 @@ export async function renderRoamingTab(ctx) {
+@@ -282,8 +282,8 @@ export async function renderRoamingTab(ctx) {
            renderSwitchRow('802.11k 邻居报告', '向终端主动下发周边节点与频段列表，减少扫描耗时', kChk),
            renderSwitchRow('802.11v 漫游引导 (BSS Transition)', '通过标准 bss_transition 建议弱信号终端平滑迁移至信号更佳节点', vChk),
            renderSwitchRow(
@@ -1308,15 +1314,15 @@ index 53291ac0..68d1577f 100644
            ),
            fdbChk ? renderSwitchRow('跨节点转发表清理', '终端切换节点后立即清理旧转发表项，避免短暂丢包', fdbChk) : null,
 diff --git a/package/zte/zte-core/Makefile b/package/zte/zte-core/Makefile
-index 65ffb194..66ca71a5 100644
+index 079860bc..c7234976 100644
 --- a/package/zte/zte-core/Makefile
 +++ b/package/zte/zte-core/Makefile
 @@ -2,7 +2,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=zte-core
--PKG_VERSION:=4.5
-+PKG_VERSION:=4.5.4
+-PKG_VERSION:=4.6.1
++PKG_VERSION:=4.6.1.1
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  
@@ -1487,10 +1493,10 @@ index 3d93e3cf..dccb56c4 100644
  	struct zte_factory_info fac;
  	struct zte_uci_cfg ucfg;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs b/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
-index 37e2c01e..1c764d05 100644
+index 1d265f06..3b179ef7 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
-@@ -1525,15 +1525,16 @@ pub fn handle_wan_multiwan(sysroot: Option<&Path>, board: &BoardCapabilities) ->
+@@ -1666,15 +1666,16 @@ pub fn handle_wan_multiwan(sysroot: Option<&Path>, board: &BoardCapabilities) ->
              let Some(name) = sec.name.as_deref() else {
                  continue;
              };
@@ -1514,10 +1520,10 @@ index 37e2c01e..1c764d05 100644
              {
                  continue;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-index 699aa35d..cce7ffad 100644
+index adb046be..195585e8 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-@@ -469,6 +469,10 @@ pub(super) fn collect_clients(
+@@ -565,6 +565,10 @@ pub(super) fn collect_clients(
              // and never overwrite an existing local client's affiliation (`access_type`, `interface`,
              // `online`, or radio telemetry) to `mesh-*`.
              if !rinfo.managed_node {
@@ -1528,7 +1534,7 @@ index 699aa35d..cce7ffad 100644
                  if let Some(e) = by_mac.get_mut(&norm_mac) {
                      if e.ip.is_empty() && !rinfo.ip.is_empty() {
                          e.ip = rinfo.ip.clone();
-@@ -476,6 +480,17 @@ pub(super) fn collect_clients(
+@@ -572,6 +576,17 @@ pub(super) fn collect_clients(
                      if e.hostname.is_empty() && !rinfo.hostname.is_empty() {
                          e.hostname = rinfo.hostname.clone();
                      }
@@ -1558,10 +1564,10 @@ index 62a51d65..276322a7 100644
 +// F7005MV3 health_guard (hw-offload health + public-IP guard)
 +pub(crate) use shared::{is_live_openwrt_for_tx, uci_commit_and_reload, uci_set};
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs
-index 4293a50e..48a07fe1 100644
+index 917d9171..21063319 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/security.rs
-@@ -173,6 +173,11 @@ pub fn handle_security_firewall_get(
+@@ -300,6 +300,11 @@ pub fn handle_security_firewall_get(
          w.end_obj();
      }
      w.end_arr();
@@ -1573,7 +1579,7 @@ index 4293a50e..48a07fe1 100644
      w.key("receipt");
      receipt.write_json(&mut w);
      w.end_obj();
-@@ -587,6 +592,48 @@ pub fn handle_security_nat_get(
+@@ -801,6 +806,48 @@ pub fn handle_security_nat_get(
      w.kv_str("dest_ip", &dmz_dest_ip);
      w.kv_str("src_zone", &dmz_src_zone);
      w.end_obj();
@@ -1622,17 +1628,17 @@ index 4293a50e..48a07fe1 100644
      w.key_arr("redirects");
      for r in &redirects {
          w.begin_obj();
-@@ -886,6 +933,8 @@ pub fn handle_security_nat_post(
-                 };
+@@ -1129,6 +1176,8 @@ pub fn handle_security_nat_post(
+             let apply = (|| -> Result<(), String> {
                  uci_set(&format!("{sec_ref}.name"), &name)?;
                  uci_set(&format!("{sec_ref}.target"), "DNAT")?;
 +                uci_set(&format!("{sec_ref}.family"), "ipv4")?;
 +                uci_set(&format!("{sec_ref}.reflection"), "1")?;
                  uci_set(&format!("{sec_ref}.src"), &src)?;
                  uci_set(&format!("{sec_ref}.dest"), &dest)?;
-                 uci_set(&format!("{sec_ref}.proto"), &proto)?;
+                 uci_delete_quiet(&format!("{sec_ref}.proto"));
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/shared.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/shared.rs
-index 05ded994..4b3dd080 100644
+index bfec0aaa..8ba2b066 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/shared.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/shared.rs
 @@ -35,7 +35,7 @@ pub(super) fn next_task_id(prefix: &str) -> String {
@@ -1653,15 +1659,6 @@ index 05ded994..4b3dd080 100644
      let clean = sanitize_uci_val(val)?;
      let arg = format!("{key}={clean}");
      run_uci_cmd(&["set", &arg]).map(|_| ())
-@@ -136,7 +136,7 @@ pub(super) fn uci_delete_quiet(key: &str) {
-     let _ = crate::infra::sys::run_uci_quiet(&["delete", key]);
- }
- 
--pub(super) fn uci_commit_and_reload(pkg: &str, reload_cmds: &[(&str, &[&str])]) -> Result<(), String> {
-+pub(crate) fn uci_commit_and_reload(pkg: &str, reload_cmds: &[(&str, &[&str])]) -> Result<(), String> {
-     run_uci_cmd(&["commit", pkg])?;
-     for (prog, args) in reload_cmds {
-         if Path::new(prog).exists() {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/health_guard.rs b/package/zte/zte-rs/crates/ferro-apid/src/health_guard.rs
 new file mode 100644
 index 00000000..01076798
@@ -2587,21 +2584,21 @@ index 13c483ea..38ac02bf 100644
  pub mod ikuai_ctrl;
  pub(crate) mod infra;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs
-index 7b7b8f90..bceffbae 100644
+index c97ab11b..cec7b833 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/live_hw/home.rs
-@@ -17,7 +17,9 @@ use super::cache::{
-     cached_string, extract_json_value_raw, is_valid_json_obj, parse_after_token_u64, parse_mac_hex,
+@@ -18,8 +18,8 @@ use super::cache::{
      read_i32_file, read_line_trimmed, read_u64_file, CACHE_PON_HOME, TTL_PON_HOME_MS,
  };
--use super::network::{latest_wan_rate_kbps, netdev_is_up, read_home_wan, read_sfp_combo_state};
-+use super::network::{
-+    latest_wan_rate_kbps, netdev_is_up, parse_uci_wan_devices, read_home_wan, read_sfp_combo_state,
-+};
+ use super::network::{
+-    is_optical_bridge_active, latest_wan_rate_kbps, netdev_is_up, read_home_wan,
+-    read_sfp_combo_state,
++    is_optical_bridge_active, latest_wan_rate_kbps, netdev_is_up, parse_uci_wan_devices,
++    read_home_wan, read_sfp_combo_state,
+ };
  use super::pon::{read_pon_shm_and_touch, read_pon_shm_readonly};
  use super::system::{
-     parse_zram_mm_stat, read_device_compat_and_model, read_memory_info, read_os_desc,
-@@ -572,7 +574,13 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -563,7 +563,13 @@ fn build_pon_home_json_in_process() -> Option<String> {
          w.end_obj();
      }
  
@@ -2616,7 +2613,7 @@ index 7b7b8f90..bceffbae 100644
      w.key_arr("ports");
      if let Some(s) = snap.as_ref() {
          let count = (s.port_count as usize).min(ZTE_PON_SHM_MAX_PORTS);
-@@ -586,7 +594,10 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -577,7 +583,10 @@ fn build_pon_home_json_in_process() -> Option<String> {
                  || (links & ZTE_ZX201_PHY_VALID) != 0;
              w.begin_obj();
              w.kv_str("name", cstr_from_buf(&pt.name));
@@ -2628,7 +2625,7 @@ index 7b7b8f90..bceffbae 100644
              w.kv_bool("up", up_valid && pt.up != 0);
              w.kv_u64("speed", pt.speed_mbps.max(0) as u64);
              w.kv_str("duplex", cstr_from_buf(&pt.duplex));
-@@ -598,7 +609,7 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -589,7 +598,7 @@ fn build_pon_home_json_in_process() -> Option<String> {
          }
      } else {
          let names = ["pon", "lan1", "lan2", "lan3", "lan4", "lan5"];
@@ -2637,7 +2634,7 @@ index 7b7b8f90..bceffbae 100644
          for (name, cap) in names.iter().zip(caps.iter()) {
              let base = format!("/sys/class/net/{name}");
              if !Path::new(&base).exists() {
-@@ -616,6 +627,9 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -607,6 +616,9 @@ fn build_pon_home_json_in_process() -> Option<String> {
              let txb = read_u64_file(&format!("{base}/statistics/tx_bytes"), 0);
              w.begin_obj();
              w.kv_str("name", name);
@@ -2647,7 +2644,7 @@ index 7b7b8f90..bceffbae 100644
              w.kv_str("cap", cap);
              w.kv_bool("up", up);
              w.kv_u64("speed", spd);
-@@ -636,6 +650,37 @@ fn build_pon_home_json_in_process() -> Option<String> {
+@@ -627,6 +639,37 @@ fn build_pon_home_json_in_process() -> Option<String> {
      w.kv_str("device", &usb_dev);
      w.kv_str("mountpoint", &usb_mp);
      w.end_obj();
@@ -2686,10 +2683,10 @@ index 7b7b8f90..bceffbae 100644
      // 12. Active LAN clients (ARP + DHCP leases + brfdb/debugfs Wi-Fi classification)
      {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/network.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw/network.rs
-index c158aeab..87f2699b 100644
+index 83a57582..6d5b30d6 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw/network.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/live_hw/network.rs
-@@ -404,7 +404,7 @@ fn unquote_uci_tok(tok: &str) -> &str {
+@@ -417,7 +417,7 @@ fn unquote_uci_tok(tok: &str) -> &str {
  
  /// Parse configured WAN devices (`option`/`list` `device` or `ifname`) from `/etc/config/network`
  /// across `config interface 'wan'` (and numbered/suffixed WAN sections such as `wan6`, `wan1`).
@@ -2712,10 +2709,10 @@ index 5a68d0c9..45cfe8a5 100644
          "F7715TV3".to_string()
      } else {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs b/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
-index e569a73e..34bc3cf0 100644
+index cefd5e0b..b3b90d60 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
-@@ -78,22 +78,6 @@ pub struct CuratedPkg {
+@@ -96,22 +96,6 @@ pub struct CuratedPkg {
  
  pub const CURATED_CATALOG: &[CuratedPkg] = &[
      // 组网远程 (mesh_remote)
@@ -2738,7 +2735,7 @@ index e569a73e..34bc3cf0 100644
      CuratedPkg {
          name: "tailscale",
          zh_name: "Tailscale 异地组网",
-@@ -134,14 +118,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+@@ -152,14 +136,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
          install_pkgs: &["ddns-scripts"],
          tags: "动态域名 域名 公网",
      },
@@ -2753,7 +2750,7 @@ index e569a73e..34bc3cf0 100644
      CuratedPkg {
          name: "miniupnpd",
          zh_name: "UPnP 自动端口映射",
-@@ -162,9 +138,9 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+@@ -180,9 +156,9 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
      CuratedPkg {
          name: "btrfs-progs",
          zh_name: "Btrfs 磁盘格式支持",
@@ -2765,7 +2762,7 @@ index e569a73e..34bc3cf0 100644
          tags: "磁盘 硬盘 格式化 btrfs 存储 群晖 usb",
      },
      CuratedPkg {
-@@ -194,7 +170,7 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+@@ -212,7 +188,7 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
      CuratedPkg {
          name: "samba4-server",
          zh_name: "Samba4 完整文件共享",
@@ -2774,7 +2771,7 @@ index e569a73e..34bc3cf0 100644
          category: "storage_dl",
          install_pkgs: &["samba4-server"],
          tags: "smb 共享 网上邻居 存储",
-@@ -273,46 +249,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+@@ -291,46 +267,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
          tags: "usb 检测 硬件 外设",
      },
      // 驱动与文件系统 (drivers_fs)
@@ -2821,7 +2818,7 @@ index e569a73e..34bc3cf0 100644
      CuratedPkg {
          name: "etherwake",
          zh_name: "EtherWake 网卡唤醒",
-@@ -322,14 +258,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+@@ -340,14 +276,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
          tags: "唤醒 mac wol",
      },
      // 代理与安全 (proxy_sec)
@@ -2836,7 +2833,7 @@ index e569a73e..34bc3cf0 100644
      CuratedPkg {
          name: "sing-box",
          zh_name: "sing-box 通用代理核心",
-@@ -354,14 +282,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
+@@ -372,14 +300,6 @@ pub const CURATED_CATALOG: &[CuratedPkg] = &[
          install_pkgs: &["rp-pppoe-server"],
          tags: "pppoe 拨号 服务器 账号 爱快 认证",
      },
@@ -2851,7 +2848,7 @@ index e569a73e..34bc3cf0 100644
      CuratedPkg {
          name: "smartdns",
          zh_name: "SmartDNS 智能解析",
-@@ -629,8 +549,14 @@ fn read_apk_repos(sysroot: Option<&Path>) -> Vec<String> {
+@@ -813,8 +733,14 @@ fn read_apk_repos(sysroot: Option<&Path>) -> Vec<String> {
  }
  
  fn run_apk_command(args: &[&str]) -> Result<(i32, String), String> {
@@ -2868,7 +2865,7 @@ index e569a73e..34bc3cf0 100644
  
      if !stderr.trim().is_empty() {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/server.rs b/package/zte/zte-rs/crates/ferro-apid/src/server.rs
-index 703db9d3..ec43c3dc 100644
+index 4e84401b..f1c1e658 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/server.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/server.rs
 @@ -129,6 +129,10 @@ fn build_overview_payload_json(
@@ -2890,17 +2887,17 @@ index 703db9d3..ec43c3dc 100644
  }
  
  impl ApidHandle {
-@@ -511,6 +516,9 @@ impl ApidHandle {
-         if let Some(h) = self.sampler_thread.take() {
+@@ -512,6 +517,9 @@ impl ApidHandle {
              let _ = h.join();
          }
+         crate::traffic_stats::flush_on_shutdown(self.shared.snapshots.sysroot());
 +        if let Some(h) = self.wan_guard_thread.take() {
 +            let _ = h.join();
 +        }
          let _ = fs::remove_file(&self.socket_path);
      }
  }
-@@ -627,6 +635,21 @@ impl ApidServer {
+@@ -628,6 +636,21 @@ impl ApidServer {
              (None, None)
          };
  
@@ -2922,7 +2919,7 @@ index 703db9d3..ec43c3dc 100644
          // 3. Anti-brick P1 #6: atomically publish `/run/ferro/control-plane.ready` after UDS bind
          // and worker threads are live, using the exact healthz JSON payload consumed by `zte-ota`.
          if let Some(parent) = ready_marker_path.parent() {
-@@ -658,10 +681,40 @@ impl ApidServer {
+@@ -659,10 +682,40 @@ impl ApidServer {
              accept_thread: Some(accept_thread),
              tcp_accept_thread,
              sampler_thread: Some(sampler_thread),
@@ -2963,7 +2960,7 @@ index 703db9d3..ec43c3dc 100644
  fn run_unattended_blackbox_loop(shared: Arc<SharedState>) {
      let bb_paths = match shared.cfg.sysroot.as_deref() {
          Some(root) => UnattendedPaths::from_root(root),
-@@ -1218,6 +1271,7 @@ fn read_static_file_response(
+@@ -1230,6 +1283,7 @@ fn read_static_file_response(
      content_type: &'static str,
      is_html: bool,
      is_gzip: bool,
@@ -2971,7 +2968,7 @@ index 703db9d3..ec43c3dc 100644
      req_id: &str,
  ) -> HttpResponse {
      let meta = match fs::metadata(canon_file) {
-@@ -1231,8 +1285,13 @@ fn read_static_file_response(
+@@ -1243,8 +1297,13 @@ fn read_static_file_response(
          Ok(b) => b,
          Err(_) => return HttpResponse::error_json(404, "NOT_FOUND", "resource not found", req_id),
      };
@@ -2985,7 +2982,7 @@ index 703db9d3..ec43c3dc 100644
      } else {
          "public, max-age=300"
      };
-@@ -1341,7 +1400,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
+@@ -1353,7 +1412,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
                      );
                  }
                  if canon_gz.is_file() {
@@ -3001,7 +2998,7 @@ index 703db9d3..ec43c3dc 100644
                  }
              }
          }
-@@ -1363,7 +1429,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
+@@ -1375,7 +1441,14 @@ fn serve_static_www(req: &HttpRequest, www_root: &Path, req_id: &str) -> HttpRes
      if !canon.is_file() {
          return HttpResponse::error_json(404, "NOT_FOUND", "resource not found", req_id);
      }
@@ -3017,7 +3014,7 @@ index 703db9d3..ec43c3dc 100644
  }
  
  /// Streaming wrapper around `ConnStream` that inspects only the HTTP request line
-@@ -2208,6 +2281,15 @@ fn dispatch_rest(
+@@ -2247,6 +2320,15 @@ fn dispatch_rest(
              handle_wan_multiwan_redial(req, sysroot, &shared.tx_state_dir, &board, req_id)
          }
          ("GET", "/api/wan/dial-log") => handle_wan_dial_log(req, sysroot, &board),
@@ -3034,10 +3031,10 @@ index 703db9d3..ec43c3dc 100644
          ("POST", "/api/wan/mode") => {
              crate::wan_mode::handle_wan_mode_post(req, sysroot, &board, req_id)
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/audit.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/audit.rs
-index 96414c09..ca32d23f 100644
+index 52513391..57982f34 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/audit.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/audit.rs
-@@ -658,6 +658,57 @@ pub(super) fn evaluate_audit(cur: &AuditCurrent) -> AuditReport {
+@@ -756,6 +756,57 @@ pub(super) fn evaluate_audit(cur: &AuditCurrent) -> AuditReport {
          });
      }
  
@@ -3095,7 +3092,7 @@ index 96414c09..ca32d23f 100644
      let score: u64 = checks.iter().map(|c| c.points).sum::<u64>().min(100);
      let optimal_count = checks.iter().filter(|c| c.status == "optimal").count() as u64;
      let issue_count = (checks.len() as u64).saturating_sub(optimal_count);
-@@ -812,6 +863,7 @@ pub fn handle_setup_audit(sysroot: Option<&Path>, board: &BoardCapabilities) ->
+@@ -911,6 +962,7 @@ pub fn handle_setup_audit(sysroot: Option<&Path>, board: &BoardCapabilities) ->
          Some(k) if k > 0 => w.kv_u64("cpu_cur_mhz", k / 1000),
          _ => w.kv_null("cpu_cur_mhz"),
      }
@@ -3104,10 +3101,10 @@ index 96414c09..ca32d23f 100644
      w.kv_str("wifi_5g_htmode", &report.current.wifi_5g_htmode);
      w.kv_str("wifi_5g_channel", &report.current.wifi_5g_channel);
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/collect.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/collect.rs
-index a90f90a5..c45949a3 100644
+index 8d2501b2..9e2a7d09 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/collect.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/collect.rs
-@@ -76,14 +76,50 @@ pub(super) fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
+@@ -113,14 +113,50 @@ pub(super) fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
      cur.has_network_uci = !net_uci.is_empty();
      cur.has_firewall_uci = !fw_uci.is_empty();
      cur.has_wireless_uci = !wifi_uci.is_empty();
@@ -3162,7 +3159,7 @@ index a90f90a5..c45949a3 100644
          cur.wan_proto = wan.opt("proto").unwrap_or("").to_string();
          cur.wan_device = wan
              .opt("device")
-@@ -426,8 +462,14 @@ pub(super) fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
+@@ -466,8 +502,14 @@ pub(super) fn collect_audit_current(sysroot: Option<&Path>) -> AuditCurrent {
              .split('.')
              .next()
              .unwrap_or(cur.wan_device.as_str());
@@ -3195,7 +3192,7 @@ index 03a51318..552d9c18 100644
      pub(super) wifi_mlo_pending: Option<bool>,
      pub(super) wifi_mlo_can_enable: Option<bool>,
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs
-index 3360e1ea..a26f0b29 100644
+index 3a0f4e2d..ac9f98b1 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/setup_wizard/optimize.rs
 @@ -3,6 +3,7 @@
@@ -3206,7 +3203,7 @@ index 3360e1ea..a26f0b29 100644
  
  use zte_sys::json::JsonWriter;
  
-@@ -703,7 +704,7 @@ pub fn handle_setup_optimize(
+@@ -719,7 +720,7 @@ pub fn handle_setup_optimize(
                  id: "hw_offload",
                  title: "NPU 硬件卸载与双核中断隔离",
                  status: "applied",
@@ -3215,7 +3212,7 @@ index 3360e1ea..a26f0b29 100644
              });
          } else {
              steps.push(OptimizeStep {
-@@ -851,9 +852,66 @@ pub fn handle_setup_optimize(
+@@ -874,9 +875,66 @@ pub fn handle_setup_optimize(
      if !wifi_optimize {
          steps.push(OptimizeStep {
              id: "wifi",
@@ -3285,7 +3282,7 @@ index 3360e1ea..a26f0b29 100644
      } else {
          let mut ok = true;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs b/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
-index 4bdd0eef..d0ab56ef 100644
+index a698fa27..cd3f6c7c 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/snapshot.rs
 @@ -95,6 +95,10 @@ impl BoardCapabilities {
@@ -3299,7 +3296,7 @@ index 4bdd0eef..d0ab56ef 100644
                  _ => {}
              }
          }
-@@ -242,6 +246,35 @@ impl BoardCapabilities {
+@@ -248,6 +252,35 @@ impl BoardCapabilities {
          }
      }
  
@@ -3335,7 +3332,7 @@ index 4bdd0eef..d0ab56ef 100644
      pub fn unknown_board() -> Self {
          Self {
              board_id: "unknown".to_string(),
-@@ -281,6 +314,7 @@ impl BoardCapabilities {
+@@ -287,6 +320,7 @@ impl BoardCapabilities {
              "g100s-17n3" => 14,
              "g100p-17n3-256m" => 10,
              "g100p-17n6" => 11,
@@ -3344,10 +3341,10 @@ index 4bdd0eef..d0ab56ef 100644
          }
      }
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/actions.rs b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/actions.rs
-index 79af1fcc..6793aa25 100644
+index af17ce52..674cdd25 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/actions.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/actions.rs
-@@ -1027,6 +1027,12 @@ pub fn handle_wireless_mesh_post(
+@@ -1057,6 +1057,12 @@ pub fn handle_wireless_mesh_post(
          if let Some(fl) = extract_json_u64(res, "failed") {
              w.kv_u64("failed", fl);
          }
@@ -3361,10 +3358,10 @@ index 79af1fcc..6793aa25 100644
      let node_rooms = load_mesh_rooms(sysroot);
      w.key_obj("node_rooms");
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/service.rs b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/service.rs
-index 2fd1a787..83702491 100644
+index a403dc6f..f73feecf 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/service.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/service.rs
-@@ -346,6 +346,9 @@ pub(super) fn apply_zmesh_uci_settings_live(body: &str) -> Result<SavedMeshSetti
+@@ -413,6 +413,9 @@ pub(super) fn apply_zmesh_uci_settings_live(body: &str) -> Result<SavedMeshSetti
              ("fttr_auto_enroll", "zmesh.global.fttr_auto_enroll"),
              ("fttr_cascade", "zmesh.global.fttr_cascade"),
              ("smart_connect", "zmesh.global.smart_connect"),
@@ -3374,7 +3371,7 @@ index 2fd1a787..83702491 100644
              ("roam_11k", "zmesh.global.roam_11k"),
              ("roam_11v", "zmesh.global.roam_11v"),
              ("roam_11r", "zmesh.global.roam_11r"),
-@@ -466,6 +469,38 @@ pub(super) fn apply_zmesh_uci_settings_live(body: &str) -> Result<SavedMeshSetti
+@@ -533,6 +536,38 @@ pub(super) fn apply_zmesh_uci_settings_live(body: &str) -> Result<SavedMeshSetti
              }
          }
  
@@ -3413,9 +3410,9 @@ index 2fd1a787..83702491 100644
          run_uci(&["commit", "zmesh"])?;
          Ok(())
      })();
-@@ -584,10 +619,18 @@ pub(super) fn sync_zmesh_services_live(saved: &SavedMeshSettings) {
-                     let _ = run_uci_set_kv("prplmesh.config.management_mode", "Multi-AP-Agent");
-                     let _ = run_uci_set_kv("prplmesh.config.master", "0");
+@@ -688,10 +723,18 @@ fn sync_zmesh_services_live_checked(
+                     let bh_arg = if bh_mode == "wireless" { "wireless" } else { "wired" };
+                     prpl_ctl_args = Some(vec!["agent".to_string(), bh_arg.to_string()]);
                  } else {
 -                    let _ = run_uci_set_kv(
 -                        "prplmesh.config.management_mode",
@@ -3436,7 +3433,7 @@ index 2fd1a787..83702491 100644
                      let _ = run_uci_set_kv("prplmesh.config.master", "1");
                      if !is_placeholder_mesh_ssid(ssid) && psk.len() >= 8 {
                          let _ = run_uci_set_kv("prplmesh.config.ssid", ssid);
-@@ -691,10 +734,28 @@ pub(super) fn sync_from_primary_router_to_zmesh_live() -> Result<PrimaryWifiCred
+@@ -838,10 +881,28 @@ pub(super) fn sync_from_primary_router_to_zmesh_live() -> Result<PrimaryWifiCred
          250,
      )
      .map_err(|e| format!("WIFI_BUSY:{e}"))?;
@@ -3470,11 +3467,11 @@ index 2fd1a787..83702491 100644
      if let Err(e) = run_uci(&["commit", "zmesh"]) {
          let _ = run_uci(&["revert", "zmesh"]);
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs
-index 35420c37..017840bd 100644
+index e35398eb..6ab0c266 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/zmesh/topology.rs
-@@ -790,6 +790,17 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
-     w.kv_str("ssid_5g", ssid_5g);
+@@ -820,6 +820,17 @@ pub fn handle_wireless_mesh_get(sysroot: Option<&Path>, board: &BoardCapabilitie
+     w.kv_str("ssid_5g_suffix", ssid_5g_suffix);
      w.kv_str("encryption_5g", encryption_5g);
      w.kv_bool("has_passphrase_5g", has_passphrase_5g);
 +    // AP signal settings managed by the wired-mesh controller (no local radio)
@@ -3610,21 +3607,6 @@ index acd6c4f7..10729b33 100644
          ) {
              return UsbWanProbeReport {
                  status: UsbWanOffload::UnsupportedSmac0InUse,
-diff --git a/target/linux/zte/image/pon-onus.mk b/target/linux/zte/image/pon-onus.mk
-index 5a81fd9d..398ce720 100644
---- a/target/linux/zte/image/pon-onus.mk
-+++ b/target/linux/zte/image/pon-onus.mk
-@@ -115,6 +115,10 @@ define Device/zte_f7005mv3
-   DEVICE_MODEL := ZXHN F7005MV3
-   DEVICE_DTS := zx279133-zte-f7005mv3
-   KERNEL_SIZE := 16384k
-+  # No local Wi-Fi, no FTTR companion, no IPTV on this board (wired Mesh
-+  # controller only); keep the common PON runtime/tools, drop the rest so
-+  # DEVICE_PACKAGES cannot pull them back over the defconfig.
-+  DEVICE_PACKAGES := $(filter-out zte-fttrd zte-wifi7-runtime zte-iptv-runtime zte-iptv-omcproxy zte-iptv-msd,$(ZTE_ONU_COMMON_PACKAGES))
-   SUPPORTED_DEVICES += zte,f7005mv3 zte,zxhn-f7005mv3
- endef
- TARGET_DEVICES += zte_f7005mv3
 diff --git a/tools/g100s-17n3/prepare-luci-wireless.sh b/tools/g100s-17n3/prepare-luci-wireless.sh
 index a0b0c450..4457310a 100755
 --- a/tools/g100s-17n3/prepare-luci-wireless.sh

@@ -168,6 +168,15 @@ if [ -f /etc/config/zmesh ]; then
 		uci -q set zmesh.global.fttr_cascade='0'
 		uci -q set zmesh.global.mlo_enable='0'
 	fi
+	# ZTE child-node multi-SSID sync (zte_acd): stock ZTE agents only
+	# receive Guest/IoT/hidden-SSID/ACL fronthaul via the ACD multi-BSS
+	# M2 when this is on. Default on, set exactly once behind its own
+	# marker so a later user choice to turn it off sticks across upgrades.
+	if [ "$(uci -q get system.@system[0].f7005mv3_zte_acd_migrated)" != "1" ]; then
+		uci -q set zmesh.global.zte_acd='1'
+		uci -q set system.@system[0].f7005mv3_zte_acd_migrated='1'
+		uci -q commit system
+	fi
 	uci -q commit zmesh
 	chmod 600 /etc/config/zmesh 2>/dev/null
 fi
