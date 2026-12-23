@@ -4160,3 +4160,17 @@ index 9c5861b4..90ce1ddc 100644
              .output()
              .ok()?;
          if !output.status.success() {
+diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
+diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
+index 85af081c..327d1c66 100644
+--- a/package/zte/ferro-web/src/views/system/index.js
++++ b/package/zte/ferro-web/src/views/system/index.js
+@@ -743,7 +743,7 @@ async function otaTab(ctx, reload) {
+       items.push(A('warn', `更新异常${at ? `（${at}）` : ''}`, String(s.state_error || s.check_error || s.error || '在线升级异常')));
+     }
+     if (s.update_available && nv) {
+-      const gErr = nandRo ? 'NAND 只读守卫禁止刷写' : s.board_supported === false ? '机型不支持' : s.compat_matched === false ? '分区不兼容' : s.enough_ram === false ? (s.ram_message || '内存不足') : '';
++      const gErr = nandRo ? 'NAND 只读守卫禁止刷写' : s.board_supported === false ? 'F7005MV3 定制版无在线升级清单，请到 GitHub 发布页下载 sysupgrade.bin 用下方本地升级'  : s.compat_matched === false ? '分区不兼容' : s.enough_ram === false ? (s.ram_message || '内存不足') : '';
+       items.push(h('div', { class: 'ota-box ota-box-hi stack' },
+         h('div', { class: 'spread' }, h('strong', { style: { color: 'var(--accent)' } }, `发现新版本 ${fVer(nv)}${+s.download_size > 0 ? ` · ${fmtBytes(s.download_size)}` : ''}${at ? `（${at}）` : ''}`), B('info', `${vL} → ${fVer(nv)}`)),
+         s.release_notes || s.message ? h('div', { class: 'ota-notes' }, s.release_notes || s.message) : null,
