@@ -233,7 +233,7 @@ index 0f34101a..74aa9ec4 100644
  
  PKG_NAME:=ferro-web
 -PKG_VERSION:=4.6.1
-+PKG_VERSION:=4.6.1.3
++PKG_VERSION:=4.6.1.4
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  PKG_FILE_DEPENDS:=$(CURDIR)/index.html $(CURDIR)/src $(CURDIR)/scripts $(CURDIR)/files
@@ -245,7 +245,7 @@ index 0bb8f253..e329c0cd 100644
  {
    "name": "ferro-web",
 -  "version": "4.6.1",
-+  "version": "4.6.1.1",
++  "version": "4.6.1.4",
    "private": true,
    "type": "module",
    "description": "FerroOS 4.6.1 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
@@ -262,7 +262,7 @@ index 8a14afea..08389a80 100644
 +// fresh assets after a firmware upgrade while versioned URLs can be cached
 +// immutably (ferro-apid serves HTML no-cache + versioned assets immutable).
 +// Override at build time with FERRO_ASSET_VERSION (e.g. a build number).
-+const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.1').replace(/[^A-Za-z0-9._-]/g, '');
++const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.4').replace(/[^A-Za-z0-9._-]/g, '');
 +
 +function stampAssetVersion(rel, text) {
 +  if (rel.endsWith('.html')) {
@@ -574,7 +574,7 @@ index d2a01381..492966f6 100644
      }
      if (sbUptimeEl) {
 -      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1';
-+      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.3';
++      const upTxt = uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.4';
        if (sbUptimeEl.textContent !== upTxt) sbUptimeEl.textContent = upTxt;
      }
    }
@@ -583,7 +583,7 @@ index d2a01381..492966f6 100644
        renderBrandLogoSvg(),
        h('strong', null, 'FerroOS'),
 -      h('span', { class: 'sb-ver' }, '4.6.1')
-+      h('span', { class: 'sb-ver' }, '4.6.1.3')
++      h('span', { class: 'sb-ver' }, '4.6.1.4')
      );
  
      const groups = [
@@ -592,7 +592,7 @@ index d2a01381..492966f6 100644
  
      sbModelEl = h('b', null, board.model);
 -    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1');
-+    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.3');
++    sbUptimeEl = h('small', null, uptime != null ? `已运行 ${fmtDuration(uptime)}` : 'FerroOS 4.6.1.4');
      const deviceCard = h(
        'div',
        { class: 'sb-device-wrap' },
@@ -1407,7 +1407,7 @@ index 079860bc..a3406b1c 100644
  
  PKG_NAME:=zte-core
 -PKG_VERSION:=4.6.1
-+PKG_VERSION:=4.6.1.3
++PKG_VERSION:=4.6.1.4
  PKG_RELEASE:=1
  PKG_LICENSE:=GPL-2.0-only
  

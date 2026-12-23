@@ -170,6 +170,12 @@ grep -Eq 'zte,(zxhn-)?f7005mv3' /tmp/fw.meta
 # Rootfs gate: LAN2-LAN4 driver + USB storage must be in the manifest.
 grep -q '^kmod-zte-direct-ge ' out-f7005mv3/F7005MV3-FerroOS.manifest
 grep -q '^kmod-usb-storage ' out-f7005mv3/F7005MV3-FerroOS.manifest
+# Version/asset gate: ASSET_VERSION must bump with every release or the
+# browser keeps serving cached JS from the previous version (v4.6.1.3
+# shipped new code but UI still showed 4.6.1.1 from cache).
+grep -q '^ferro-web - 4.6.1.4' out-f7005mv3/F7005MV3-FerroOS.manifest
+grep -rq '4\.6\.1\.4' src/build_dir/target-*/root-*/www/ferro/index.html
+! grep -rq 'v=4\.6\.1\.1' src/build_dir/target-*/root-*/www/ferro/index.html
 (cd out-f7005mv3 && sha256sum F7005MV3-FerroOS-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 if grep -rqa 'PRIVATE KEY' out-f7005mv3; then echo 'private key leaked'; exit 1; fi
 ls -l out-f7005mv3
@@ -193,7 +199,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
   gh release create "$tag" out-f7005mv3/* \
     --repo "$GITHUB_REPOSITORY" \
     --title "F7005MV3 FerroOS build ${GITHUB_RUN_NUMBER:-0}" \
-    --notes "ZTE F7005MV3 only, FerroOS v4.6.1.3 (upstream FerroOS v4.6.1 seq461 + F7005MV3 adaptation, zte_acd multi-SSID sync default on), no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd + prplMesh controller-only). ZX279133 direct-GE driver-name WAN eligibility fixed (zx279133-ge), no DNAT flowtable bypass: hardware offload and port forwarding together. Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
+    --notes "ZTE F7005MV3 only, FerroOS v4.6.1.4 (upstream FerroOS v4.6.1 seq461 + F7005MV3 adaptation, zte_acd multi-SSID sync default on), no local Wi-Fi, no FTTR, wired Mesh controller (zmeshd + prplMesh controller-only). ZX279133 direct-GE driver-name WAN eligibility fixed (zx279133-ge), no DNAT flowtable bypass: hardware offload and port forwarding together. Slimmed preinstall (IPsec/SMB/ttyd/IPTV/shadow etc. are store-on-demand), UPnP off by default, SSH LAN-only, hardware-offload health in UI, public-IP guard with rate-limited PPPoE redial. Upstream Heroicus/ZWRT-G100S-17N3 @ ${UPSTREAM_COMMIT} with F7005MV3 board support patch. Untested on hardware."
 else
   echo "Local build done. Firmware in: $BUILD_REPO_DIR/out-f7005mv3"
   ls -l out-f7005mv3
