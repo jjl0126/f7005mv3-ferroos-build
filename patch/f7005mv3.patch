@@ -209,40 +209,6 @@ index 5dfe372..8538edb 100644
  	st->intent.band_steering = true;
  	st->intent.roam_11k = true;
  	st->intent.roam_11v = true;
-diff --git a/package/network/config/firewall4/patches/008-fw4-keep-dnat-flows-out-of-flowtable.patch b/package/network/config/firewall4/patches/008-fw4-keep-dnat-flows-out-of-flowtable.patch
-new file mode 100644
-index 0000000..37953eb
---- /dev/null
-+++ b/package/network/config/firewall4/patches/008-fw4-keep-dnat-flows-out-of-flowtable.patch
-@@ -0,0 +1,28 @@
-+From: F7005MV3 build <f7005mv3@zwrt.local>
-+Subject: [PATCH] fw4: keep DNAT port-forward flows out of the flowtable
-+
-+On ZX279133 the NPU hardware flowtable mishandles inbound DNAT
-+(port-forward / DMZ) flows: the TCP handshake completes and the first
-+data packet (e.g. a TLS ClientHello) is forwarded to the LAN host, but
-+no reply ever comes back, so mapped HTTPS services hang while plain
-+TCP connects succeed. Turning flow_offloading_hw off fixes the mapping
-+but loses hardware offload for all traffic.
-+
-+Accept DNAT flows in the forward chain before the flowtable admission
-+rules so they always take the kernel software path (which handles the
-+address rewrite correctly), while ordinary outbound flows keep using
-+the hardware flowtable. This mirrors the existing post-admission
-+"ct status dnat accept" handling in other FerroOS firewall code, just
-+moved ahead of `flow offload @ft`.
-+
-+---
-+--- a/root/usr/share/firewall4/templates/ruleset.uc
-++++ b/root/usr/share/firewall4/templates/ruleset.uc
-+@@ -135,6 +135,7 @@
-+ {% fw4.includes('chain-prepend', 'forward') %}
-+ 		ct mark 0x5351fffe meta l4proto tcp counter reject with tcp reset comment "!fw4: FerroOS SQM L7 drop TCP";
-+ 		ct mark 0x5351fffe counter drop comment "!fw4: FerroOS SQM L7 drop";
-++		ct status dnat counter accept comment "!fw4: DNAT port-forward flows bypass flowtable (NPU hw offload drops replies)";
-+ {% if (length(flowtable_devices) > 0): %}
-+ 		meta mark & 0x000f0000 == 0 meta mark & 0x00100000 == 0 meta mark & 0x0000ff00 != 0x00000100 iifname != "xfrm*" oifname != "xfrm*" iifname != "wg*" oifname != "wg*" meta nfproto ipv4 meta l4proto { tcp, udp } ip daddr != 224.0.0.0/4 flow offload @ft;
-+ 		meta mark & 0x000f0000 == 0 meta mark & 0x00100000 == 0 meta mark & 0x0000ff00 != 0x00000100 iifname != "xfrm*" oifname != "xfrm*" iifname != "wg*" oifname != "wg*" meta nfproto ipv6 meta l4proto { tcp, udp } ip6 daddr != ff00::/8 flow offload @ft;
 diff --git a/package/zte/ferro-web/src/lib/icons.js b/package/zte/ferro-web/src/lib/icons.js
 index 8c8f299..d0295c4 100644
 --- a/package/zte/ferro-web/src/lib/icons.js
@@ -542,7 +508,7 @@ index 5739f4b..14416cb 100644
        bRow('2.4 GHz', b24, 'var(--blue)'),
        bRow('5 GHz', b5, 'var(--green)'),
 diff --git a/package/zte/ferro-web/src/views/overview/index.js b/package/zte/ferro-web/src/views/overview/index.js
-index 86e88e1..88393e3 100644
+index 86e88e1..8ea3552 100644
 --- a/package/zte/ferro-web/src/views/overview/index.js
 +++ b/package/zte/ferro-web/src/views/overview/index.js
 @@ -9,7 +9,7 @@ import {
@@ -610,7 +576,7 @@ index 86e88e1..88393e3 100644
    };
  }
  
-@@ -194,8 +179,7 @@ function buildPorts(ctx, ov, fttr) {
+@@ -194,12 +179,11 @@ function buildPorts(ctx, ov, fttr) {
  
    const hasSfp = npu.sfp_combo === true, sfpOn = hasSfp && Boolean(npu.sfp_active), sfpIn = hasSfp && Boolean(npu.sfp_present);
    const sfpMode = String(npu.sfp_mode || 'eth');
@@ -620,7 +586,34 @@ index 86e88e1..88393e3 100644
    const io = (r, on) => (on ? { rx_bps: r.rx_bps, tx_bps: r.tx_bps, rx_bytes: r.rx_bytes, tx_bytes: r.tx_bytes } : { rx_bps: 0, tx_bps: 0, rx_bytes: 0, tx_bytes: 0 });
    const out = [];
  
-@@ -254,25 +238,24 @@ function openNodeModal(ctx, kind, ov) {
+-  const ponR = by.pon || { name: 'pon', cap: '10G/2.5G' }, pi = ponInfo(pon), ponUp = Boolean(ponR.up || pi.online), ponCap = pi.hasMode ? pi.cap : ponR.cap || pi.cap;
++  const ponR = by.pon || { name: 'pon', cap: '光口' }, pi = ponInfo(pon), ponUp = Boolean(ponR.up || pi.online), ponCap = pi.hasMode ? pi.cap : '光口';
+   out.push({ ...ponR, name: 'pon', label: pi.short, up: ponUp, cap: ponCap, sub: ponUp ? (pi.online ? `${ponCap.split('/')[0]} · ${pi.stateTag}` : portSpeed({ ...ponR, up: true })) : '未接入' });
+ 
+   if (hasFttr) {
+@@ -218,14 +202,19 @@ function buildPorts(ctx, ov, fttr) {
+     });
+   }
+ 
+-  for (let n = 1; n <= 5; n++) {
++  for (let n = 1; n <= 4; n++) {
+     const nm = `lan${n}`, r = by[nm] || { name: nm }, muted = n === 1 && sfpOn, up = !muted && Boolean(r.up);
+     out.push({
+-      ...r, name: nm, label: `LAN${n}`, up, sfpOccupied: muted,
++      ...r, name: nm, label: r.role === 'wan' ? `LAN${n} · WAN` : `LAN${n}`, up, sfpOccupied: muted,
+       cap: n === 1 && hasSfp ? '2.5G 光电复用' : r.cap || (n === 1 ? '2.5G' : '1G'),
+       sub: muted ? 'SFP 占用' : portSpeed({ ...r, up }), speed: up ? +(r.speed || 0) : 0, ...io(r, up),
+     });
+   }
++  const usbPorts = Array.isArray(home.usb_ports) ? home.usb_ports : [];
++  for (let n = 1; n <= 2; n++) {
++    const u = usbPorts[n - 1] || {}, up = Boolean(u.present);
++    out.push({ name: `usb${n}`, label: `USB${n}`, up, present: up, cap: u.speed ? `USB ${u.speed}` : 'USB', sub: up ? (u.product || '已接入') : '未接入', speed: 0, rx_bps: 0, tx_bps: 0, rx_bytes: 0, tx_bytes: 0 });
++  }
+   return out;
+ }
+ 
+@@ -254,25 +243,24 @@ function openNodeModal(ctx, kind, ov) {
      ]);
    } else if (kind === 'wifi') {
      const rf = (v) => (v === true ? '运行' : v === false ? '未运行' : '未采集');
@@ -651,7 +644,7 @@ index 86e88e1..88393e3 100644
        ]));
    }
    ctx.store.openModal(title, body, modalFooter(ctx, ...links));
-@@ -351,7 +334,7 @@ function openAppModal(ctx, a) {
+@@ -351,7 +339,7 @@ function openAppModal(ctx, a) {
      modalHero(renderAppIconSvg(a.name, a.catId), a.name, `${a.catName} · ${a.deviceCount > 0 ? `${a.deviceCount} 台` : '本机网关'}${rate ? ` · ${rate}` : ''}`),
      list.length
        ? el('div', 'app-dev-list', ...list.map((d) => el('div', 'app-dev-row',
@@ -660,7 +653,7 @@ index 86e88e1..88393e3 100644
            el('span', 'adr-stat mono', d.liveBps > 0 ? fmtBitRate(d.liveBps) : d.deltaBytes > 0 ? fmtBytes(d.deltaBytes) : '活跃'))))
        : el('div', 'empty-box', '由本机网关发起或暂未归属终端')
    ), modalFooter(ctx, ['traffic/apps', '应用管控 →', true]));
-@@ -364,7 +347,7 @@ function openClientModal(ctx, c) {
+@@ -364,7 +352,7 @@ function openClientModal(ctx, c) {
    ctx.store.openModal(`设备 · ${n}`, el('div', 'stack',
      modalHero(renderDeviceIconSvg(n, w ? 'wifi' : 'wired', m), n, `${c.ip || '--'} · ${c.mac || '--'}`, renderBadge(c.blocked ? 'danger' : 'ok', c.blocked ? '已断网' : '在线')),
      kvDl([
@@ -669,7 +662,7 @@ index 86e88e1..88393e3 100644
        ['信号', c.signal_dbm != null ? `${c.signal_dbm} dBm${c.snr != null ? ` (SNR ${c.snr})` : ''}` : w ? '已关联' : '有线直连', 1],
        ['速率', link, 1], ['连接 / 硬解', `${c.active_conns ?? 0} · 硬解 ${c.hw_offload_conns ?? 0}`, 1],
        ['限速', lim ? `↓${fmtBitRate(c.download_bit_s)} / ↑${fmtBitRate(c.upload_bit_s)}` : '未限速', 1],
-@@ -416,8 +399,8 @@ function createHeroCtrl(ctx, getOv) {
+@@ -416,8 +404,8 @@ function createHeroCtrl(ctx, getOv) {
  
      const [tone, ht, nextR, ctaT, ctaC] = !netUp
        ? ['danger', '外网未连接', 'wan/multiwan', '宽带设置 →', 'btn btn-sm btn-primary']
@@ -680,7 +673,16 @@ index 86e88e1..88393e3 100644
      route = nextR; txt(cta, ctaT); cls(cta, ctaC);
      cls(bdg, `badge badge-${tone}`); cls(dot, `status-dot is-${tone}`); txt(lbl, ht);
  
-@@ -709,8 +692,8 @@ function createClientsCtrl(ctx) {
+@@ -574,7 +562,7 @@ function createSiliconCtrl(ctx) {
+ /* ── Tier 3: Physical Ports + Active Live Apps Wall ── */
+ 
+ function createPortsCtrl(ctx, getOv) {
+-  const bdg = renderBadge('muted', '0/6 已连接'), grid = el('div', 'ports-grid cols-3');
++  const bdg = renderBadge('muted', '0/7 已连接'), grid = el('div', 'ports-grid cols-3');
+   const card = renderCard(cardHead('物理端口', bdg, ghostNav(ctx, 'wan/interfaces', '管理接口 →')), grid);
+   let key = '', map = new Map();
+ 
+@@ -709,8 +697,8 @@ function createClientsCtrl(ctx) {
        {
          key: 'hostname', label: '设备',
          render: (c) => {
@@ -691,7 +693,7 @@ index 86e88e1..88393e3 100644
              h('div', { style: 'min-width:0' },
                h('div', { class: 'row', style: 'gap:6px;font-weight:620' }, el('span', null, n), c.download_bit_s > 0 || c.upload_bit_s > 0 ? renderBadge('warn', '限速') : null, c.blocked ? renderBadge('danger', '断网') : null),
                h('div', { class: 'mono', style: 'font-size:11.5px;color:var(--muted)' }, c.mac || '--')));
-@@ -721,7 +704,7 @@ function createClientsCtrl(ctx) {
+@@ -721,7 +709,7 @@ function createClientsCtrl(ctx) {
          key: 'access_type', label: '接入',
          render: (c) => {
            const s = String(c.wifi_standard || '');
@@ -700,7 +702,7 @@ index 86e88e1..88393e3 100644
          },
        },
        {
-@@ -827,17 +810,17 @@ function renderResourcesBody(ctx, ov) {
+@@ -827,17 +815,17 @@ function renderResourcesBody(ctx, ov) {
    const list = Array.isArray((m.npu.wifi || m.home.wifi)?.bands) ? (m.npu.wifi || m.home.wifi).bands : [];
    const cc = String(m.off.tcp_cc || ''), fc = m.off.fullcone_active;
    const bento = (t, r, ...ch) => el('div', 'res-bento', r ? el('div', 'spread', el('span', 'stat-label', t), r) : el('span', 'stat-label', t), ...ch);
@@ -721,7 +723,7 @@ index 86e88e1..88393e3 100644
      el('div', 'grid-2 res-mid', cpuCard, memCard), engCard);
  }
  
-@@ -936,7 +919,7 @@ export async function renderView(ctx, subRoute) {
+@@ -936,7 +924,7 @@ export async function renderView(ctx, subRoute) {
          if (lastCl !== cl) { lastCl = cl; clients.update(cl); hero.update(curOv, cl); }
        }).catch((e) => { if (alive()) clients.update(cl, String(e?.message || e || '加载失败')); });
      }
@@ -1077,6 +1079,83 @@ index 53291ac..68d1577 100644
              rChk
            ),
            fdbChk ? renderSwitchRow('跨节点转发表清理', '终端切换节点后立即清理旧转发表项，避免短暂丢包', fdbChk) : null,
+diff --git a/package/zte/zte-core/src/sqm_ctl.c b/package/zte/zte-core/src/sqm_ctl.c
+index 66d08f4..7771a4a 100644
+--- a/package/zte/zte-core/src/sqm_ctl.c
++++ b/package/zte/zte-core/src/sqm_ctl.c
+@@ -3867,7 +3867,7 @@ static bool sqm_is_direct_eth_port(const char *ifname)
+ 		const char *base = strrchr(lbuf, '/');
+ 		const char *drv = base ? (base + 1) : lbuf;
+ 		return strcmp(drv, "zx279133-eth") == 0 ||
+-		       strcmp(drv, "zx279133-sg351-ge") == 0;
++		       (strcmp(drv, "zx279133-sg351-ge") == 0 || strcmp(drv, "zx279133-ge") == 0);
+ 	}
+ 	return strncmp(ifname, "lan", 3) == 0 &&
+ 	       isdigit((unsigned char)ifname[3]);
+diff --git a/package/zte/zte-core/src/wan_ports.c b/package/zte/zte-core/src/wan_ports.c
+index 203de27..9b7473f 100644
+--- a/package/zte/zte-core/src/wan_ports.c
++++ b/package/zte/zte-core/src/wan_ports.c
+@@ -162,7 +162,7 @@ static bool is_eligible_wan_port(const char *ifname, bool is_dsa)
+ 
+ 	if (strcmp(drv, "zx279133-pon") == 0 ||
+ 	    strcmp(drv, "zx279133-eth") == 0 ||
+-	    strcmp(drv, "zx279133-sg351-ge") == 0)
++	    (strcmp(drv, "zx279133-sg351-ge") == 0 || strcmp(drv, "zx279133-ge") == 0))
+ 		return true;
+ 
+ 	if (is_dsa && strchr(ifname, '.') == NULL) {
+diff --git a/package/zte/zte-pon-tools/files/99_09_zte_onu_diag b/package/zte/zte-pon-tools/files/99_09_zte_onu_diag
+index 3d541f5..e4b5a0d 100644
+--- a/package/zte/zte-pon-tools/files/99_09_zte_onu_diag
++++ b/package/zte/zte-pon-tools/files/99_09_zte_onu_diag
+@@ -10,7 +10,8 @@ zte_onu_diag_preinit_done() {
+ 	echo "ZX279133-ONU DEBUG: preinit main hooks completed; entering init" > /dev/kmsg
+ 	for p in \
+ 		/sys/bus/platform/drivers/zx279133-eth/*/net/* \
+-		/sys/bus/platform/drivers/zx279133-sg351-ge/*/net/*; do
++		/sys/bus/platform/drivers/zx279133-sg351-ge/*/net/* \
++		/sys/bus/platform/drivers/zx279133-ge/*/net/*; do
+ 		[ -d "$p" ] || continue
+ 		dev="${p##*/}"
+ 		states="${states:+$states }${dev}=$(cat "$p/operstate" 2>/dev/null || echo absent)"
+diff --git a/package/zte/zte-pon-tools/files/zte-onu-bridge-test b/package/zte/zte-pon-tools/files/zte-onu-bridge-test
+index f590381..7ba5663 100755
+--- a/package/zte/zte-pon-tools/files/zte-onu-bridge-test
++++ b/package/zte/zte-pon-tools/files/zte-onu-bridge-test
+@@ -36,6 +36,7 @@ apply)
+ 	ports=""
+ 	for p in \
+ 		/sys/bus/platform/drivers/zx279133-sg351-ge/*/net/* \
++		/sys/bus/platform/drivers/zx279133-ge/*/net/* \
+ 		/sys/bus/platform/drivers/zx279133-eth/*/net/*; do
+ 		[ -d "$p" ] || continue
+ 		dev="${p##*/}"
+diff --git a/package/zte/zte-pon-tools/files/zte-onu-diag b/package/zte/zte-pon-tools/files/zte-onu-diag
+index 53d5c68..2df014c 100755
+--- a/package/zte/zte-pon-tools/files/zte-onu-diag
++++ b/package/zte/zte-pon-tools/files/zte-onu-diag
+@@ -7,6 +7,7 @@ list_zx_netdevs() {
+ 	for p in \
+ 		/sys/bus/platform/drivers/zx279133-eth/*/net/* \
+ 		/sys/bus/platform/drivers/zx279133-sg351-ge/*/net/* \
++		/sys/bus/platform/drivers/zx279133-ge/*/net/* \
+ 		/sys/bus/platform/drivers/zx279133-pon/*/net/*; do
+ 		[ -d "$p" ] && printf '%s\n' "${p##*/}"
+ 	done
+diff --git a/package/zte/zte-pon-tools/src/ponctl.c b/package/zte/zte-pon-tools/src/ponctl.c
+index 3d93e3c..dccb56c 100644
+--- a/package/zte/zte-pon-tools/src/ponctl.c
++++ b/package/zte/zte-pon-tools/src/ponctl.c
+@@ -1915,7 +1915,7 @@ static bool mac_in_list(const uint8_t cand[6], const uint8_t list[][6],
+ static int cmd_apply_mac(const char *pon_cfg_path, bool refresh)
+ {
+ 	static const char * const lan_drvs[] = {
+-		"zx279133-eth", "zx279133-sg351-ge"
++		"zx279133-eth", "zx279133-sg351-ge", "zx279133-ge"
+ 	};
+ 	struct zte_factory_info fac;
+ 	struct zte_uci_cfg ucfg;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs b/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
 index e45f154..fffbdbf 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/backend.rs
@@ -1209,7 +1288,7 @@ index 74518dc..03f650c 100644
                  uci_set(&format!("{sec_ref}.dest"), &dest)?;
                  uci_set(&format!("{sec_ref}.proto"), &proto)?;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
-index 06e41b4..e46d500 100644
+index 06e41b4..68b63c2 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/live_hw.rs
 @@ -602,6 +602,8 @@ fn read_device_compat_and_model() -> (String, String) {
@@ -1221,6 +1300,90 @@ index 06e41b4..e46d500 100644
      } else if lc.contains("f7715tv3") {
          "F7715TV3".to_string()
      } else {
+@@ -2420,7 +2422,13 @@ fn build_pon_home_json_in_process() -> Option<String> {
+         w.end_obj();
+     }
+ 
+-    // 10. Physical 6-port matrix
++    // 10. Physical port matrix (F7005MV3: PON + LAN1 2.5G + LAN2-4 1G)
++    let wan_devs = fs::read_to_string("/etc/config/network")
++        .map(|s| parse_uci_wan_devices(&s))
++        .unwrap_or_default();
++    let is_wan_port = |name: &str| {
++        wan_devs.iter().any(|d| d.split('.').next() == Some(name))
++    };
+     w.key_arr("ports");
+     if let Some(s) = snap.as_ref() {
+         let count = (s.port_count as usize).min(ZTE_PON_SHM_MAX_PORTS);
+@@ -2434,7 +2442,10 @@ fn build_pon_home_json_in_process() -> Option<String> {
+                 || (links & ZTE_ZX201_PHY_VALID) != 0;
+             w.begin_obj();
+             w.kv_str("name", cstr_from_buf(&pt.name));
+-            w.kv_str("cap", cstr_from_buf(&pt.cap));
++            if is_wan_port(cstr_from_buf(&pt.name)) {
++                w.kv_str("role", "wan");
++            }
++            w.kv_str("cap", if cstr_from_buf(&pt.name) == "pon" { "光口" } else { cstr_from_buf(&pt.cap) });
+             w.kv_bool("up", up_valid && pt.up != 0);
+             w.kv_u64("speed", pt.speed_mbps.max(0) as u64);
+             w.kv_str("duplex", cstr_from_buf(&pt.duplex));
+@@ -2446,7 +2457,7 @@ fn build_pon_home_json_in_process() -> Option<String> {
+         }
+     } else {
+         let names = ["pon", "lan1", "lan2", "lan3", "lan4", "lan5"];
+-        let caps = ["10G/2.5G", "2.5G", "1G", "1G", "1G", "1G"];
++        let caps = ["光口", "2.5G", "1G", "1G", "1G", "1G"];
+         for (name, cap) in names.iter().zip(caps.iter()) {
+             let base = format!("/sys/class/net/{name}");
+             if !Path::new(&base).exists() {
+@@ -2464,6 +2475,9 @@ fn build_pon_home_json_in_process() -> Option<String> {
+             let txb = read_u64_file(&format!("{base}/statistics/tx_bytes"), 0);
+             w.begin_obj();
+             w.kv_str("name", name);
++            if is_wan_port(name) {
++                w.kv_str("role", "wan");
++            }
+             w.kv_str("cap", cap);
+             w.kv_bool("up", up);
+             w.kv_u64("speed", spd);
+@@ -2484,6 +2498,37 @@ fn build_pon_home_json_in_process() -> Option<String> {
+     w.kv_str("device", &usb_dev);
+     w.kv_str("mountpoint", &usb_mp);
+     w.end_obj();
++    // USB device presence per root hub (non-hub devices under /sys/bus/usb/devices)
++    w.key_arr("usb_ports");
++    {
++        let mut devs: Vec<(String, String)> = Vec::new();
++        if let Ok(rd) = fs::read_dir("/sys/bus/usb/devices") {
++            for e in rd.flatten() {
++                let name = e.file_name().to_string_lossy().to_string();
++                if name.contains(':') || name.starts_with("usb") || !name.contains('-') {
++                    continue;
++                }
++                let base = format!("/sys/bus/usb/devices/{name}");
++                let product = read_line_trimmed(&format!("{base}/product")).unwrap_or_default();
++                let speed = read_line_trimmed(&format!("{base}/speed")).unwrap_or_default();
++                let label = if product.is_empty() {
++                    let vid = read_line_trimmed(&format!("{base}/idVendor")).unwrap_or_default();
++                    let pid = read_line_trimmed(&format!("{base}/idProduct")).unwrap_or_default();
++                    format!("{vid}:{pid}")
++                } else { product };
++                devs.push((label, speed));
++            }
++        }
++        devs.sort();
++        for (label, speed) in devs.iter().take(2) {
++            w.begin_obj();
++            w.kv_bool("present", true);
++            w.kv_str("product", label);
++            w.kv_str("speed", speed);
++            w.end_obj();
++        }
++    }
++    w.end_arr();
+ 
+     // 12. Active LAN clients (ARP + DHCP leases + brfdb/debugfs Wi-Fi classification)
+     {
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs b/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
 index e569a73..59cc0e3 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/pkg_mgr.rs
@@ -1798,6 +1961,37 @@ index 35a11c6..7c09d5e 100644
      }
      let node_rooms = load_mesh_rooms(sysroot);
      w.key_obj("node_rooms");
+diff --git a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
+index f5e516a..9c5861b 100644
+--- a/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
++++ b/package/zte/zte-rs/crates/zte-npu-ctl/src/wan_ports.rs
+@@ -285,7 +285,7 @@ pub fn is_eligible_wan_port_with(fs_ops: &dyn TopologyFs, ifname: &str, is_dsa:
+ 
+     if matches!(
+         drv.as_deref(),
+-        Some("zx279133-pon" | "zx279133-eth" | "zx279133-sg351-ge")
++        Some("zx279133-pon" | "zx279133-eth" | "zx279133-sg351-ge" | "zx279133-ge")
+     ) {
+         return true;
+     }
+@@ -1156,7 +1156,7 @@ pub fn probe_usb_wan_offload_with(fs_ops: &dyn TopologyFs) -> UsbWanCapabilityRe
+         // Sysfs fallback: if `lan5` is bound to ZX279133 direct-GE driver, SMAC0 is occupied.
+         if matches!(
+             read_driver_basename(fs_ops, "lan5").as_deref(),
+-            Some("zx279133-eth" | "zx279133-sg351-ge")
++            Some("zx279133-eth" | "zx279133-sg351-ge" | "zx279133-ge")
+         ) {
+             return UsbWanCapabilityReport {
+                 status: UsbWanOffload::UnsupportedSmac0InUse,
+@@ -1280,7 +1280,7 @@ pub fn probe_usb_wan_offload_with(fs_ops: &dyn TopologyFs) -> UsbWanCapabilityRe
+     // 4. Secondary sysfs check: if `lan5` exists on ZX279133 GE driver despite minimal DT fixture
+     if matches!(
+         read_driver_basename(fs_ops, "lan5").as_deref(),
+-        Some("zx279133-eth" | "zx279133-sg351-ge")
++        Some("zx279133-eth" | "zx279133-sg351-ge" | "zx279133-ge")
+     ) {
+         return UsbWanCapabilityReport {
+             status: UsbWanOffload::UnsupportedSmac0InUse,
 diff --git a/package/zte/zte-rs/crates/zte-ota/src/board.rs b/package/zte/zte-rs/crates/zte-ota/src/board.rs
 index f5b9915..94219d3 100644
 --- a/package/zte/zte-rs/crates/zte-ota/src/board.rs
@@ -1838,24 +2032,78 @@ index f5b9915..94219d3 100644
          _ => (None, "Unsupported device board".to_string()),
      }
  }
+diff --git a/package/zte/zte-rs/crates/zte-pon-omci/src/ponctl/io.rs b/package/zte/zte-rs/crates/zte-pon-omci/src/ponctl/io.rs
+index 53c7b45..1f0e961 100644
+--- a/package/zte/zte-rs/crates/zte-pon-omci/src/ponctl/io.rs
++++ b/package/zte/zte-rs/crates/zte-pon-omci/src/ponctl/io.rs
+@@ -471,7 +471,7 @@ pub fn find_pon_netdev_name() -> Option<String> {
+ }
+ 
+ pub fn collect_lan_and_extra_netdevs(pon_name: Option<&str>) -> ([Option<String>; 16], Vec<String>, usize) {
+-    const LAN_DRVS: &[&str] = &["zx279133-eth", "zx279133-sg351-ge"];
++    const LAN_DRVS: &[&str] = &["zx279133-eth", "zx279133-sg351-ge", "zx279133-ge"];
+     let mut lan_names: [Option<String>; 16] = Default::default();
+     let mut extra_names: Vec<String> = Vec::new();
+     let mut max_lan_idx: usize = 0;
+diff --git a/package/zte/zte-rs/crates/zte-sqm-ctl/src/topology.rs b/package/zte/zte-rs/crates/zte-sqm-ctl/src/topology.rs
+index c732d8e..1ff78a2 100644
+--- a/package/zte/zte-rs/crates/zte-sqm-ctl/src/topology.rs
++++ b/package/zte/zte-rs/crates/zte-sqm-ctl/src/topology.rs
+@@ -121,7 +121,7 @@ fn is_eligible_wan_port(io: &dyn CtlIo, ifname: &str, is_dsa: bool) -> bool {
+     }
+     if matches!(
+         drv.as_str(),
+-        "zx279133-pon" | "zx279133-eth" | "zx279133-sg351-ge"
++        "zx279133-pon" | "zx279133-eth" | "zx279133-sg351-ge" | "zx279133-ge"
+     ) {
+         return true;
+     }
+@@ -393,7 +393,7 @@ pub fn sqm_is_direct_eth_port(io: &dyn CtlIo, ifname: &str) -> bool {
+         return false;
+     }
+     if let Some(drv) = read_driver_basename(io, ifname) {
+-        return drv == "zx279133-eth" || drv == "zx279133-sg351-ge";
++        return drv == "zx279133-eth" || (drv == "zx279133-sg351-ge" || drv == "zx279133-ge");
+     }
+     ifname.starts_with("lan")
+         && ifname
 diff --git a/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs b/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs
-index ef81388..37e8e70 100644
+index ef81388..8732ceb 100644
 --- a/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs
 +++ b/package/zte/zte-rs/crates/zwrt-fw/src/admission.rs
-@@ -539,6 +539,16 @@ impl FlowtableAdmissionPolicy {
+@@ -539,6 +539,7 @@ impl FlowtableAdmissionPolicy {
              comment: "zwrt:quarantine-fwd-dst-v6".to_string(),
          });
  
-+        // DNAT port-forward flows must never enter the flowtable: the
-+        // ZX279133 NPU hardware offload drops their replies (mapped HTTPS
-+        // hangs after the handshake). Accept them on the software path
-+        // before flowtable admission; ordinary flows keep hw offload.
-+        rules.push(OrderedForwardRule {
-+            stage: AdmissionStage::ExplicitBlockAndQuarantine,
-+            nft_expr: "ct status dnat counter accept".to_string(),
-+            comment: "zwrt:dnat-bypass-flowtable".to_string(),
-+        });
 +
          // Stage 2 + Stage 3 + Stage 5: Conditional flowtable admission with explicit VPN/proxy/gate guards
          if self.flowtable_enabled {
              let mut guards = String::new();
+diff --git a/package/zte/zte-rs/crates/zwrt-netd/src/multiwan.rs b/package/zte/zte-rs/crates/zwrt-netd/src/multiwan.rs
+index acd6c4f..10729b3 100644
+--- a/package/zte/zte-rs/crates/zwrt-netd/src/multiwan.rs
++++ b/package/zte/zte-rs/crates/zwrt-netd/src/multiwan.rs
+@@ -229,7 +229,7 @@ pub fn probe_usb_wan_offload_from_root(sysroot: &Path) -> UsbWanProbeReport {
+             .and_then(|p| p.file_name().map(|s| s.to_string_lossy().into_owned()));
+         if matches!(
+             lan5_drv.as_deref(),
+-            Some("zx279133-eth" | "zx279133-sg351-ge")
++            Some("zx279133-eth" | "zx279133-sg351-ge" | "zx279133-ge")
+         ) {
+             return UsbWanProbeReport {
+                 status: UsbWanOffload::UnsupportedSmac0InUse,
+diff --git a/tools/g100s-17n3/prepare-luci-wireless.sh b/tools/g100s-17n3/prepare-luci-wireless.sh
+index a0b0c45..4457310 100755
+--- a/tools/g100s-17n3/prepare-luci-wireless.sh
++++ b/tools/g100s-17n3/prepare-luci-wireless.sh
+@@ -8,8 +8,8 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
+ patchfile="$repo/tools/g100s-17n3/luci-wireless-radio-edit.patch"
+ target="${1:-$repo/feeds/luci/modules/luci-mod-network/htdocs/luci-static/resources/view/network/wireless.js}"
+ 
+-upstream_sha=6385cebb2b415257d05def51e890620d7e6b9f8b14071a374ed9dc2ed392c45f
+-patched_sha=077cc201ecf37b67475b52c9e34108694355cbff70bfee8225a042fe8f4abfab
++upstream_sha=f52bb32428ca12ed7268498143b64518d91c42709c940040166f9527a3174f57
++patched_sha=700e90c01c3186c7cbaa74b37f5e05c0ccb8e72a1984d41492a4506048041edc
+ 
+ hash_file() {
+ 	if command -v sha256sum >/dev/null 2>&1; then
