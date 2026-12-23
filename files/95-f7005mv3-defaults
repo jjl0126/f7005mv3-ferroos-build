@@ -90,6 +90,17 @@ if [ "$_migrate" = 1 ]; then
 	fi
 fi
 
+# Management lockout guard: if a preserved overlay carries
+# uhttpd.main.redirect_https=1, ferro-apid does not bind :80 and the
+# backend depends entirely on uhttpd TLS coming up after sysupgrade;
+# when that fails/slow-generates certs the UI is unreachable and only
+# boot flashing recovers. Force plain HTTP management after every
+# upgrade (user can re-enable HTTPS in the UI afterwards).
+if [ "$(uci -q get uhttpd.main.redirect_https 2>/dev/null)" = "1" ]; then
+	uci -q set uhttpd.main.redirect_https='0'
+	uci -q commit uhttpd
+fi
+
 # 41_upnp_force (ferro-base-defaults) re-sets force_forwarding=1 on every
 # upgrade; that bypasses the UPnP secure-mode checks, so counter it here
 # (runs after 41_*). No Web UI exposes this option.

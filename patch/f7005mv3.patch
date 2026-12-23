@@ -225,7 +225,7 @@ index 5161b27f..4a63c940 100644
  	st->intent.roam_11k = true;
  	st->intent.roam_11v = true;
 diff --git a/package/zte/ferro-web/Makefile b/package/zte/ferro-web/Makefile
-index 0f34101a..07213aa6 100644
+index 0f34101a..74aa9ec4 100644
 --- a/package/zte/ferro-web/Makefile
 +++ b/package/zte/ferro-web/Makefile
 @@ -2,7 +2,7 @@
@@ -245,7 +245,7 @@ index 0bb8f253..e329c0cd 100644
  {
    "name": "ferro-web",
 -  "version": "4.6.1",
-+  "version": "4.6.1.2",
++  "version": "4.6.1.1",
    "private": true,
    "type": "module",
    "description": "FerroOS 4.6.1 Precision Engineering Workbench (zero-dependency ES2022 frontend)",
@@ -262,7 +262,7 @@ index 8a14afea..08389a80 100644
 +// fresh assets after a firmware upgrade while versioned URLs can be cached
 +// immutably (ferro-apid serves HTML no-cache + versioned assets immutable).
 +// Override at build time with FERRO_ASSET_VERSION (e.g. a build number).
-+const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.2').replace(/[^A-Za-z0-9._-]/g, '');
++const ASSET_VERSION = (process.env.FERRO_ASSET_VERSION || '4.6.1.1').replace(/[^A-Za-z0-9._-]/g, '');
 +
 +function stampAssetVersion(rel, text) {
 +  if (rel.endsWith('.html')) {
@@ -566,7 +566,7 @@ index fc6e390f..ea883aa8 100644
    { domain: 'services', domainTitle: '内网服务', route: 'services/tools', title: '网络工具箱 (Ping / 路由追踪 / 终端)', keywords: 'ping traceroute nslookup 诊断 终端 ttyd' },
    { domain: 'system', domainTitle: '系统设置', route: 'system/ota', title: '常规设置与固件在线升级 (OTA)', keywords: '常规 主机名 时区 固件 升级 ota 刷机' },
 diff --git a/package/zte/ferro-web/src/shell/app-shell.js b/package/zte/ferro-web/src/shell/app-shell.js
-index d2a01381..04aca0fd 100644
+index d2a01381..492966f6 100644
 --- a/package/zte/ferro-web/src/shell/app-shell.js
 +++ b/package/zte/ferro-web/src/shell/app-shell.js
 @@ -486,7 +486,7 @@ export function mountAppShell({ rootEl, store, api, onLoginSuccess, onLogout })
@@ -1056,7 +1056,7 @@ index bc993f7d..bc90a048 100644
        dd.installed === false ? al('warn', '未安装 ddns-scripts', '请先在软件商店安装。') : null,
        tbl([
 diff --git a/package/zte/ferro-web/src/views/system/index.js b/package/zte/ferro-web/src/views/system/index.js
-index 85af081c..98b414ad 100644
+index 85af081c..588da9fb 100644
 --- a/package/zte/ferro-web/src/views/system/index.js
 +++ b/package/zte/ferro-web/src/views/system/index.js
 @@ -307,8 +307,8 @@ function mountProbe(ctx, host, getCard, { waitSec = 60, title, detail, prevBootI
@@ -1065,7 +1065,7 @@ index 85af081c..98b414ad 100644
        cdEl.textContent = rem > 0 ? `预计剩余 ${rem} 秒` : (seenDown ? '等待控制面恢复…' : '等待设备重启确认…');
 -      if (rem === 0) reBtn.style.display = 'inline-flex';
 -      if (sec >= 12 && sec % 3 === 0) probe(false);
-+      if (rem === 0) { reBtn.style.display = 'inline-flex'; stEl.textContent = '仍未检测到恢复，可手动打开 http://192.168.31.1/ferro/（不要用 https），或点立即检测。'; }
++      if (rem === 0) { reBtn.style.display = 'inline-flex'; stEl.textContent = '仍未检测到恢复：等满5分钟后手动打开 http://192.168.31.1/ferro/（不要用 https）；若打不开再试 http://192.168.1.1/ferro/，并确认电脑已重新获取IP。'; }
 +      if (sec >= 5 && sec % 3 === 0) probe(false);
      }, 1000);
    }
@@ -1084,7 +1084,7 @@ index 85af081c..98b414ad 100644
          ph = 'flashing';
          stopP = mountProbe(ctx, host, () => wrap, {
 -          waitSec: 90, prevBootId,
-+          waitSec: 180, prevBootId,
++          waitSec: 300, prevBootId,
            title: '正在刷写固件并重启，切勿断电！',
 -          detail: `${(r?.keep_config ?? keep) ? '保留配置' : '清除配置'} · SHA-256 ${String(r?.sha256 || stg.sha256 || '').slice(0, 16)}…`,
 +          detail: `${(r?.keep_config ?? keep) ? '保留配置' : '清除配置'} · 约 2-3 分钟恢复 · 用 http://192.168.31.1/ferro/ 打开（不要用 https）· SHA-256 ${String(r?.sha256 || stg.sha256 || '').slice(0, 16)}…`,
@@ -1399,7 +1399,7 @@ index 018f8e26..7a3f3672 100644
            ),
            fdbChk ? renderSwitchRow('跨节点转发表清理', '终端切换节点后立即清理旧转发表项，避免短暂丢包', fdbChk) : null,
 diff --git a/package/zte/zte-core/Makefile b/package/zte/zte-core/Makefile
-index 079860bc..c7234976 100644
+index 079860bc..a3406b1c 100644
 --- a/package/zte/zte-core/Makefile
 +++ b/package/zte/zte-core/Makefile
 @@ -2,7 +2,7 @@
@@ -1481,6 +1481,21 @@ index 00000000..a27233c0
 +pgrep -f '/usr/sbin/zte-pond' >/dev/null 2>&1 && exit 0
 +/etc/init.d/zte-pond start >/dev/null 2>&1 || true
 +exit 0
+diff --git a/package/zte/zte-pon-tools/files/99-zte-onu-network b/package/zte/zte-pon-tools/files/99-zte-onu-network
+index 0635a0e3..eda7aad3 100755
+--- a/package/zte/zte-pon-tools/files/99-zte-onu-network
++++ b/package/zte/zte-pon-tools/files/99-zte-onu-network
+@@ -15,6 +15,10 @@ esac
+ uci -q set network.lan.device=br-lan
+ uci -q set network.lan.proto=static
+ case "$(board_name)" in
++zte,f7005mv3|zte,zxhn-f7005mv3)
++	# F7005MV3 adaptation default LAN (matches CONFIG_TARGET_PREINIT_IP).
++	uci -q set network.lan.ipaddr=192.168.31.1
++	;;
+ zte,g100s-17n3|zte,zxen-g100s-17n3)
+ 	uci -q set network.lan.ipaddr=192.168.100.1
+ 	;;
 diff --git a/package/zte/zte-pon-tools/files/99_09_zte_onu_diag b/package/zte/zte-pon-tools/files/99_09_zte_onu_diag
 index 3d541f56..e4b5a0d8 100644
 --- a/package/zte/zte-pon-tools/files/99_09_zte_onu_diag
@@ -3928,18 +3943,3 @@ index a0b0c450..4457310a 100755
  
  hash_file() {
  	if command -v sha256sum >/dev/null 2>&1; then
-diff --git a/package/zte/zte-pon-tools/files/99-zte-onu-network b/package/zte/zte-pon-tools/files/99-zte-onu-network
-index 0635a0e3..eda7aad3 100755
---- a/package/zte/zte-pon-tools/files/99-zte-onu-network
-+++ b/package/zte/zte-pon-tools/files/99-zte-onu-network
-@@ -15,6 +15,10 @@ esac
- uci -q set network.lan.device=br-lan
- uci -q set network.lan.proto=static
- case "$(board_name)" in
-+zte,f7005mv3|zte,zxhn-f7005mv3)
-+	# F7005MV3 adaptation default LAN (matches CONFIG_TARGET_PREINIT_IP).
-+	uci -q set network.lan.ipaddr=192.168.31.1
-+	;;
- zte,g100s-17n3|zte,zxen-g100s-17n3)
- 	uci -q set network.lan.ipaddr=192.168.100.1
- 	;;
