@@ -82,9 +82,9 @@ if [ "$_migrate" = 1 ]; then
 		touch /etc/config/wan_guard
 		uci -q set wan_guard.main=wan_guard
 		uci -q set wan_guard.main.enabled='1'
-		uci -q set wan_guard.main.interval_sec='300'
-		uci -q set wan_guard.main.cooldown_sec='600'
-		uci -q set wan_guard.main.max_redials_per_hour='3'
+		uci -q set wan_guard.main.interval_sec='60'
+		uci -q set wan_guard.main.cooldown_sec='60'
+		uci -q set wan_guard.main.max_redials_per_hour='6'
 		uci -q set wan_guard.main.interface=''
 		uci -q commit wan_guard
 	fi
