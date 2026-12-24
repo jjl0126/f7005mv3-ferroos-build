@@ -14845,7 +14845,7 @@ index 5c8ac09526a6fbe10d26f3cd2d46d45b87825b2e..2b5ee9e91409eab5c494756259352a50
              {
                  continue;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-index 31e0e82b1e9a7ecd8e6ad10c2a0b8d58f6390fdc..4152c50627b3832ec485e4518f92554c0cd6c1d9 100644
+index 31e0e82b1e9a7ecd8e6ad10c2a0b8d58f6390fdc..dc139aec4e216896169994351ccd93b594902990 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 @@ -45,6 +45,10 @@ pub(super) struct ClientEntry {
@@ -15084,7 +15084,75 @@ index 31e0e82b1e9a7ecd8e6ad10c2a0b8d58f6390fdc..4152c50627b3832ec485e4518f92554c
      w.kv_str("note", &c.note);
      w.kv_str("nickname", &c.note);
      w.key_arr("groups");
-@@ -2990,6 +3177,36 @@ pub fn handle_client_action(
+@@ -2117,7 +2304,9 @@ fn apply_live_dhcp_host(
+         None => {
+             let sec_name = format!("ferro_host_{}", mac_hex12(mac_bytes));
+             run_uci_set_kv(&format!("dhcp.{sec_name}"), "host")?;
+-            run_uci(&["add_list", &format!("dhcp.{sec_name}.mac={mac_lower}")])?;
++            // `option mac`, not `list mac`: dnsmasq.init reads it with
++            // config_get, and some builds drop list values there.
++            run_uci_set_kv(&format!("dhcp.{sec_name}.mac"), mac_lower)?;
+             sec_name
+         }
+     };
+@@ -2128,10 +2317,46 @@ fn apply_live_dhcp_host(
+         run_uci_set_kv(&format!("dhcp.{sec_ref}.name"), name)?;
+     }
+     run_uci(&["commit", "dhcp"])?;
+-    spawn_detached("/etc/init.d/dnsmasq", &["reload"]);
++    // A SIGHUP reload does not reliably pick up new dhcp-host entries and
++    // the client keeps its old lease until expiry, so the binding looked
++    // like it did nothing. Restart dnsmasq and drop the stale lease for
++    // this MAC so the next request gets the static address.
++    restart_dnsmasq_dropping_lease(mac_lower);
+     Ok(())
+ }
+ 
++fn restart_dnsmasq_dropping_lease(mac_lower: &str) {
++    let leases_path = Path::new("/tmp/dhcp.leases");
++    let _guard = DHCP_LEASE_SCRUB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
++    let has_init = Path::new("/etc/init.d/dnsmasq").exists();
++    if has_init {
++        let _ = crate::live_hw::run_cmd_capture_timeout("/etc/init.d/dnsmasq", &["stop"], 5_000);
++        wait_for_dnsmasq_stop();
++    }
++    if let Ok(raw) = fs::read_to_string(leases_path) {
++        let kept: String = raw
++            .split_inclusive('\n')
++            .filter(|line| {
++                let mut cols = line.split_whitespace();
++                let _expiry = cols.next();
++                !cols.next().is_some_and(|m| m.eq_ignore_ascii_case(mac_lower))
++            })
++            .collect();
++        if kept.len() != raw.len() {
++            let _ = write_file_atomic(leases_path, &kept);
++        }
++    }
++    if has_init {
++        let started = matches!(
++            crate::live_hw::run_cmd_capture_timeout("/etc/init.d/dnsmasq", &["start"], 5_000),
++            Ok((0, _, _))
++        );
++        if !started {
++            spawn_detached("/etc/init.d/dnsmasq", &["start"]);
++        }
++    }
++}
++
+ static DHCP_LEASE_SCRUB_LOCK: Mutex<()> = Mutex::new(());
+ 
+ /// Scrub polluted/stale DHCP hostnames (literal `"host"` or any deleted UCI static `name`)
+@@ -2854,7 +3079,7 @@ pub fn handle_client_action(
+                 format!(
+                     "static DHCP binding {norm} -> {ip} {}",
+                     if applied_live {
+-                        "committed to UCI dhcp and dnsmasq reloaded"
++                        "committed to UCI dhcp and dnsmasq restarted (old lease dropped)"
+                     } else {
+                         "saved"
+                     }
+@@ -2990,6 +3215,36 @@ pub fn handle_client_action(
  
  #[cfg(test)]
  mod tests {
@@ -15206,6 +15274,28 @@ index 77ca28e0bc1b36f2361467b9db7514b139d5f0d3..1ed53cbeda0ecb375ded8c799f9ed963
                  uci_set(&format!("{sec_ref}.src"), &src)?;
                  uci_set(&format!("{sec_ref}.dest"), &dest)?;
                  uci_delete_quiet(&format!("{sec_ref}.proto"));
+diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/services.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/services.rs
+index 5c46b0ee9aa93cbcf8952fe179e4f135b391d0a3..e4c4957ee5d2c4c3170fe448a07ed1c4b2ec21a2 100644
+--- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/services.rs
++++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/services.rs
+@@ -1111,7 +1111,7 @@ pub fn handle_services_dhcp_post(
+                     uci_commit_and_reload(
+                         "dhcp",
+                         &[
+-                            ("/etc/init.d/dnsmasq", &["reload"]),
++                            ("/etc/init.d/dnsmasq", &["restart"]),
+                             ("/etc/init.d/odhcpd", &["reload"]),
+                         ],
+                     )?;
+@@ -1162,7 +1162,7 @@ pub fn handle_services_dhcp_post(
+                 uci_commit_and_reload(
+                     "dhcp",
+                     &[
+-                        ("/etc/init.d/dnsmasq", &["reload"]),
++                        ("/etc/init.d/dnsmasq", &["restart"]),
+                         ("/etc/init.d/odhcpd", &["reload"]),
+                     ],
+                 )?;
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/shared.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/shared.rs
 index bfec0aaaaec71bd3a42649a0ff7a4515166a47a3..8ba2b06652772052fe57a3fe5d46dc224688ccf6 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_ops/shared.rs
