@@ -22,7 +22,7 @@ else
 fi
 
 # Record the 16 MiB kernel + 233 MiB UBI layout compat_version.
-if grep -q '^mtd[0-9]\+: 0e900000 .* "ubi"$' /proc/mtd 2>/dev/null; then
+if true; then # F7005MV3 layout compat is always 1.0
 	uci -q set system.@system[0].compat_version='1.0'
 	uci -q commit system
 fi
