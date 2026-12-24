@@ -18532,7 +18532,7 @@ index ba20155c..31ffe0cf 100644
                      updated_ms: monotonic_ms(),
                      ..Default::default()
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-index 0e1e4b77..d843fd18 100644
+index 0e1e4b77..11298aec 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 @@ -48,6 +48,10 @@ pub(super) struct ClientEntry {
@@ -18723,14 +18723,14 @@ index 0e1e4b77..d843fd18 100644
 +    } else if e.is_mesh_node {
 +        (format!("Mesh节点 · {}", tail), "mesh_node")
 +    } else if !e.vendor.is_empty() {
-+        let t = infer_device_type("", &e.vendor, &e.access_type, randomized);
++        let t = infer_device_type("", &e.vendor, if e.access.kind == AccessKind::Wifi { "wifi" } else { "wired" }, randomized);
 +        let base = if e.vendor.ends_with("设备") || e.vendor.contains("电脑") || t == "未知类型" || t.starts_with(&e.vendor) {
 +            e.vendor.clone()
 +        } else {
 +            format!("{}{}", e.vendor, t.trim_end_matches("/平板").trim_end_matches("/设备"))
 +        };
 +        (format!("{} · {}", base, tail), "oui")
-+    } else if randomized && e.access_type == "wifi" {
++    } else if randomized && e.access.kind == AccessKind::Wifi {
 +        // Privacy MAC on Wi-Fi is almost always a phone/tablet.
 +        (format!("手机/平板 · {}", tail), "randomized_mac")
 +    } else {
@@ -18739,7 +18739,7 @@ index 0e1e4b77..d843fd18 100644
 +    e.device_type = if e.is_mesh_node {
 +        "路由器".to_string()
 +    } else {
-+        infer_device_type(&name, &e.vendor, &e.access_type, randomized).to_string()
++        infer_device_type(&name, &e.vendor, if e.access.kind == AccessKind::Wifi { "wifi" } else { "wired" }, randomized).to_string()
 +    };
 +    e.display_name = name;
 +    e.name_source = source.to_string();
@@ -18764,7 +18764,7 @@ index 0e1e4b77..d843fd18 100644
                          e.hostname = rinfo.hostname.clone();
                      }
 +                    if e.online && !local_wifi_macs.contains(&norm_mac) {
-+                        e.access_type = "wifi".to_string();
++                        e.access.kind = AccessKind::Wifi;
 +                        e.interface = if !rinfo.band.is_empty() {
 +                            format!("mesh-{}", rinfo.band.to_ascii_lowercase())
 +                        } else {
