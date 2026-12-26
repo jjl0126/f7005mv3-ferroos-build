@@ -21741,7 +21741,7 @@ index 5ce81d57..a0872657 100644
      }
  
 diff --git a/package/zte/zte-core/Makefile b/package/zte/zte-core/Makefile
-index 638afa82..4ab9e24d 100644
+index 638afa82..7afd53ec 100644
 --- a/package/zte/zte-core/Makefile
 +++ b/package/zte/zte-core/Makefile
 @@ -2,7 +2,7 @@
@@ -21779,17 +21779,6 @@ index 638afa82..4ab9e24d 100644
  	$(INSTALL_CONF) ./files/etc/config/ferroos $(1)/etc/config/ferroos
  	$(INSTALL_CONF) ./files/etc/config/socat $(1)/etc/config/socat
  	$(INSTALL_DATA) ./files/etc/hotplug.d/iface/98-ferro-pkg-restore $(1)/etc/hotplug.d/iface/98-ferro-pkg-restore
-@@ -90,6 +94,10 @@ define Package/zte-core/install
- 	$(INSTALL_BIN) ./files/etc/hotplug.d/dhcp/25-ferro-dhcp-fp $(1)/etc/hotplug.d/dhcp/25-ferro-dhcp-fp
- 	$(INSTALL_BIN) ./files/etc/uci-defaults/13-ferro-migrate-early $(1)/etc/uci-defaults/13-ferro-migrate-early
- 	$(INSTALL_BIN) ./files/etc/uci-defaults/95-ferro-migrate $(1)/etc/uci-defaults/95-ferro-migrate
-+	$(INSTALL_BIN) ./files/etc/uci-defaults/96-ferro-apid $(1)/etc/uci-defaults/96-ferro-apid
-+	$(INSTALL_BIN) ./files/etc/uci-defaults/97-ferro-fw4-clean $(1)/etc/uci-defaults/97-ferro-fw4-clean
-+	$(INSTALL_BIN) ./files/etc/uci-defaults/98-zte-ota-mirror-migrate $(1)/etc/uci-defaults/98-zte-ota-mirror-migrate
-+	$(INSTALL_BIN) ./files/etc/uci-defaults/99-zte-ota-cron $(1)/etc/uci-defaults/99-zte-ota-cron
- endef
- 
- $(eval $(call BuildPackage,zte-core))
 diff --git a/package/zte/zte-core/files/etc/sysupgrade.conf.d/ferro.conf b/package/zte/zte-core/files/etc/sysupgrade.conf.d/ferro.conf
 new file mode 100644
 index 00000000..9d588a17
