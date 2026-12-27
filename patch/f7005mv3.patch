@@ -28982,7 +28982,7 @@ index ddb940e9f74453c172dba190ca01e75709312f37..e20e6c489b19a3e470bc762a714edeba
                      updated_ms: monotonic_ms(),
                      ..Default::default()
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d92a3a35d8 100644
+index 2645176eb0454a0c61753aeeba389e114f514d8c..a0fa803cdf1e2a0ed263a11c371399ceedfe5497 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 @@ -14,8 +14,10 @@ use zte_sys::json::JsonWriter;
@@ -29034,7 +29034,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      lease_expiry: u64,
      active_conns: u64,
      hw_offload_conns: u64,
-@@ -78,11 +97,11 @@ pub(super) struct ClientEntry {
+@@ -78,17 +97,25 @@ pub(super) struct ClientEntry {
      snr: Option<i32>,
      rx_rate_mbps: Option<f64>,
      tx_rate_mbps: Option<f64>,
@@ -29048,7 +29048,21 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      randomized_mac: bool,
  }
  
-@@ -97,12 +116,46 @@ pub struct ClientGroupRecord {
+ pub const CLIENT_META_REL_PATH: &str = "/etc/ferro/client-meta.json";
+ static CLIENT_META_LOCK: Mutex<()> = Mutex::new(());
+ 
++/// Wireless-evidence hysteresis: MAC -> (owner node ref, band, signal, monotonic_ms).
++/// A terminal a child node reported as wireless within 10 minutes must
++/// never be reclassified wired from bridge FDB learning (behind a switch
++/// its MAC is learned on the switch port) when a later report omits it.
++/// That flip drew wireless phones under a fake inferred switch.
++static WIRELESS_EVIDENCE: Mutex<Option<HashMap<String, (String, String, Option<i32>, u64)>>> =
++    Mutex::new(None);
++
+ #[derive(Clone, Debug, Default, PartialEq, Eq)]
+ pub struct ClientGroupRecord {
+     pub id: String,
+@@ -97,12 +124,46 @@ pub struct ClientGroupRecord {
      pub note: String,
  }
  
@@ -29095,7 +29109,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
  pub fn load_client_meta(sysroot: Option<&Path>) -> ClientMetaStore {
      let path = resolve_in_sysroot(sysroot, CLIENT_META_REL_PATH);
      let Ok(raw) = fs::read_to_string(&path) else {
-@@ -147,9 +200,74 @@ pub fn load_client_meta(sysroot: Option<&Path>) -> ClientMetaStore {
+@@ -147,9 +208,74 @@ pub fn load_client_meta(sysroot: Option<&Path>) -> ClientMetaStore {
                  .unwrap_or_else(|| k.to_ascii_lowercase())
          });
      }
@@ -29170,7 +29184,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
  pub fn save_client_meta(
      sysroot: Option<&Path>,
      store: &ClientMetaStore,
-@@ -179,11 +297,252 @@ pub fn save_client_meta(
+@@ -179,11 +305,252 @@ pub fn save_client_meta(
          w.kv_str(mac, nick);
      }
      w.end_obj();
@@ -29423,7 +29437,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
  /// Extract all valid MAC addresses from BOTH `option mac` and `list mac` in a UCI section.
  fn uci_section_macs(sec: &UciSection) -> Vec<[u8; 6]> {
      let mut out = Vec::new();
-@@ -299,18 +658,28 @@ fn new_client_entry(
+@@ -299,18 +666,28 @@ fn new_client_entry(
          ip,
          dhcp_hostname: hostname.clone(),
          hostname,
@@ -29452,7 +29466,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
          lease_expiry,
          active_conns: 0,
          hw_offload_conns: 0,
-@@ -329,17 +698,177 @@ fn new_client_entry(
+@@ -329,17 +706,177 @@ fn new_client_entry(
          snr: None,
          rx_rate_mbps: None,
          tx_rate_mbps: None,
@@ -29632,7 +29646,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      model: String,
      role: String,
      backhaul_port: String,
-@@ -405,6 +934,9 @@ fn parse_managed_mesh_nodes_json(raw_nodes_result: &str) -> BTreeMap<String, Man
+@@ -405,6 +942,9 @@ fn parse_managed_mesh_nodes_json(raw_nodes_result: &str) -> BTreeMap<String, Man
              continue;
          }
          let mac = format_mac_str(&mb);
@@ -29642,7 +29656,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
          let model = extract_top_json_string(obj, "model")
              .map(|s| s.trim().to_string())
              .unwrap_or_default();
-@@ -422,6 +954,7 @@ fn parse_managed_mesh_nodes_json(raw_nodes_result: &str) -> BTreeMap<String, Man
+@@ -422,6 +962,7 @@ fn parse_managed_mesh_nodes_json(raw_nodes_result: &str) -> BTreeMap<String, Man
          out.insert(
              mac,
              ManagedMeshNodeInfo {
@@ -29650,7 +29664,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                  model,
                  role,
                  backhaul_port,
-@@ -432,22 +965,20 @@ fn parse_managed_mesh_nodes_json(raw_nodes_result: &str) -> BTreeMap<String, Man
+@@ -432,22 +973,20 @@ fn parse_managed_mesh_nodes_json(raw_nodes_result: &str) -> BTreeMap<String, Man
      out
  }
  
@@ -29679,7 +29693,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      let now = monotonic_ms();
      {
          let g = mtx.lock().unwrap_or_else(|e| e.into_inner());
-@@ -456,13 +987,9 @@ fn fetch_managed_mesh_nodes(sysroot: Option<&Path>) -> BTreeMap<String, ManagedM
+@@ -456,13 +995,9 @@ fn fetch_managed_mesh_nodes(sysroot: Option<&Path>) -> BTreeMap<String, ManagedM
          }
      }
      let fresh = if Path::new(crate::zmesh::ZMESH_SOCK_PATH).exists() {
@@ -29695,7 +29709,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      };
      let mut g = mtx.lock().unwrap_or_else(|e| e.into_inner());
      g.0 = monotonic_ms().max(1);
-@@ -470,6 +997,66 @@ fn fetch_managed_mesh_nodes(sysroot: Option<&Path>) -> BTreeMap<String, ManagedM
+@@ -470,6 +1005,66 @@ fn fetch_managed_mesh_nodes(sysroot: Option<&Path>) -> BTreeMap<String, ManagedM
      fresh
  }
  
@@ -29762,7 +29776,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
  const MAX_CLIENT_CT_SCAN_LINES: usize = 4096;
  const MAX_TRACKED_CLIENT_FLOWS: usize = 4096;
  const MAX_TRACKED_CLIENT_MACS: usize = 256;
-@@ -975,9 +1562,17 @@ pub(super) fn collect_clients(
+@@ -975,9 +1570,17 @@ pub(super) fn collect_clients(
  
      // 5. Join blocked MAC state (TSV + persistent `/etc/config/firewall` & `/etc/config/sqm-npu`),
      //    UCI `/etc/config/dhcp` static host bindings, and client renames
@@ -29780,7 +29794,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
              if let Some(e) = by_mac.get_mut(mac) {
                  e.blocked = true;
              }
-@@ -1005,6 +1600,7 @@ pub(super) fn collect_clients(
+@@ -1005,6 +1608,7 @@ pub(super) fn collect_clients(
          for raw_m in macs {
              if let Some(mb) = parse_mac_str(raw_m) {
                  let norm = format_mac_str(&mb);
@@ -29788,7 +29802,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                  if let Some(e) = by_mac.get_mut(&norm) {
                      e.blocked = true;
                  }
-@@ -1060,6 +1656,10 @@ pub(super) fn collect_clients(
+@@ -1060,6 +1664,10 @@ pub(super) fn collect_clients(
      // 6a. Join remote Mesh / FTTR sub-node clients (Wi-Fi STAs and sub-node wired LAN clients)
      //     reported by `zmeshd` (`zmesh.nodes.list`) with canonical band/interface/node attribution.
      let mesh_client_map = crate::zmesh::fetch_mesh_remote_clients(sysroot);
@@ -29799,7 +29813,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      if !mesh_client_map.is_empty() {
          any_source = true;
          for (mac, rinfo) in mesh_client_map {
-@@ -1070,6 +1670,10 @@ pub(super) fn collect_clients(
+@@ -1070,6 +1678,10 @@ pub(super) fn collect_clients(
              // and never overwrite an existing local client's affiliation (`access_type`,
              // `interface`, `online`, or radio telemetry) to `mesh-*`.
              if !rinfo.managed_node {
@@ -29810,7 +29824,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                  if let Some(e) = by_mac.get_mut(&norm_mac) {
                      if e.ip.is_empty() && !rinfo.ip.is_empty() {
                          e.ip = rinfo.ip.clone();
-@@ -1077,6 +1681,21 @@ pub(super) fn collect_clients(
+@@ -1077,6 +1689,21 @@ pub(super) fn collect_clients(
                      if e.hostname.is_empty() && !rinfo.hostname.is_empty() {
                          e.hostname = rinfo.hostname.clone();
                      }
@@ -29832,13 +29846,25 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                  }
                  continue;
              }
-@@ -1111,9 +1730,18 @@ pub(super) fn collect_clients(
+@@ -1111,9 +1738,30 @@ pub(super) fn collect_clients(
                  e.parent_mac = rinfo.node_al_mac.clone();
                  e.ap_mac = rinfo.bssid.clone();
                  if rinfo.is_wireless {
 -                    e.signal_dbm = rinfo.signal_dbm;
 -                    e.rx_rate_mbps = rinfo.rx_mbps;
 -                    e.tx_rate_mbps = rinfo.tx_mbps;
++                    if let Ok(mut g) = WIRELESS_EVIDENCE.lock() {
++                        let map = g.get_or_insert_with(HashMap::new);
++                        map.insert(
++                            norm_mac.clone(),
++                            (
++                                node_ref.clone(),
++                                rinfo.band.clone(),
++                                rinfo.signal_dbm,
++                                monotonic_ms(),
++                            ),
++                        );
++                    }
 +                    // Never overwrite a known signal/rate with a missing
 +                    // report field: child reports intermittently omit RCPI
 +                    // for idle IoT stations, which made signal flicker off.
@@ -29854,7 +29880,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                  }
              }
          }
-@@ -1124,12 +1752,59 @@ pub(super) fn collect_clients(
+@@ -1124,12 +1772,59 @@ pub(super) fn collect_clients(
          any_source = true;
      }
  
@@ -29916,7 +29942,47 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
              e.mesh_node_role = node.role.clone();
              let port = node.backhaul_port.trim();
              let backhaul = node.backhaul_type.trim().to_ascii_lowercase();
-@@ -1206,30 +1881,45 @@ pub(super) fn collect_clients(
+@@ -1152,6 +1847,39 @@ pub(super) fn collect_clients(
+         }
+     }
+ 
++    // 6c2. Wireless-evidence hysteresis (see WIRELESS_EVIDENCE): restore
++    // mesh affiliation for terminals classified wired/unknown this round
++    // but reported wireless by a child node within 10 minutes.
++    if let Ok(mut g) = WIRELESS_EVIDENCE.lock() {
++        if let Some(map) = g.as_mut() {
++            let now = monotonic_ms();
++            map.retain(|_, v| now.saturating_sub(v.3) < 600_000);
++            for (mac, e) in by_mac.iter_mut() {
++                if e.via_mesh || e.is_mesh_node || local_wifi_macs.contains(mac) {
++                    continue;
++                }
++                if e.access.kind == AccessKind::Wifi {
++                    continue;
++                }
++                if let Some((owner, band, signal, _)) = map.get(mac) {
++                    e.via_mesh = true;
++                    e.mesh_node = owner.clone();
++                    e.parent_mac = owner.clone();
++                    e.access.kind = AccessKind::Wifi;
++                    e.interface = if band.is_empty() {
++                        "mesh-wifi".to_string()
++                    } else {
++                        format!("mesh-{}", band.to_ascii_lowercase())
++                    };
++                    if e.signal_dbm.is_none() {
++                        e.signal_dbm = *signal;
++                    }
++                    e.online = true;
++                }
++            }
++        }
++    }
++
+     // 6d. Verify br-lan non-Wi-Fi/non-Mesh clients against actual link-up wired bridge ports
+     //     (`/sys/class/net/br-lan/brforward`) so disconnected Wi-Fi phones with lingering ARP
+     //     caches (including long NPU reachable timers) never appear as online wired devices.
+@@ -1206,30 +1934,45 @@ pub(super) fn collect_clients(
          }
          if let Some(mb) = sec.opt("mac").and_then(parse_mac_str) {
              let norm = format_mac_str(&mb);
@@ -29975,7 +30041,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                  }
              }
          }
-@@ -1237,26 +1927,51 @@ pub(super) fn collect_clients(
+@@ -1237,26 +1980,51 @@ pub(super) fn collect_clients(
  
      for row in load_tsv_rows(&tx_state_dir.join("static_leases.tsv")) {
          if row.len() >= 2 {
@@ -30033,7 +30099,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      for (mac, e) in by_mac.iter_mut() {
          let id = crate::device_id::resolve_identity(
              mac,
-@@ -1264,18 +1979,26 @@ pub(super) fn collect_clients(
+@@ -1264,18 +2032,26 @@ pub(super) fn collect_clients(
              discovered_map.get(mac),
              dhcp_fp_map.get(mac),
          );
@@ -30067,7 +30133,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
          e.randomized_mac = id.randomized_mac;
          if !id.best_name.is_empty()
              && (e.hostname.is_empty()
-@@ -1319,6 +2042,85 @@ pub(super) fn collect_clients(
+@@ -1319,6 +2095,85 @@ pub(super) fn collect_clients(
          }
      }
  
@@ -30153,7 +30219,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      // 7. Compute live per-client throughput (`rx_bit_s` / `tx_bit_s`) & byte totals (`rx_bytes` / `tx_bytes`)
      //    without altering `upload_bit_s` / `download_bit_s` (configured 32-slot HW rate limits).
      populate_client_live_throughput(sysroot, &mut by_mac, monotonic_ms());
-@@ -1332,6 +2134,12 @@ fn write_client_entry(w: &mut JsonWriter, c: &ClientEntry) {
+@@ -1332,6 +2187,12 @@ fn write_client_entry(w: &mut JsonWriter, c: &ClientEntry) {
      w.kv_str("ip", &c.ip);
      w.kv_str("hostname", &c.hostname);
      w.kv_str("dhcp_hostname", &c.dhcp_hostname);
@@ -30166,7 +30232,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      w.kv_str("note", &c.note);
      w.kv_str("nickname", &c.note);
      w.key_arr("groups");
-@@ -1343,12 +2151,16 @@ fn write_client_entry(w: &mut JsonWriter, c: &ClientEntry) {
+@@ -1343,12 +2204,16 @@ fn write_client_entry(w: &mut JsonWriter, c: &ClientEntry) {
      c.access.write_json(w, c.online, c.via_mesh);
      w.kv_bool("via_mesh", c.via_mesh);
      w.kv_str("mesh_node", &c.mesh_node);
@@ -30183,7 +30249,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      w.kv_u64("lease_expiry", c.lease_expiry);
      w.kv_u64("active_conns", c.active_conns);
      w.kv_u64("hw_offload_conns", c.hw_offload_conns);
-@@ -1740,6 +2552,26 @@ pub fn handle_clients_groups_post(
+@@ -1740,6 +2605,26 @@ pub fn handle_clients_groups_post(
              } else {
                  store.notes.insert(norm.clone(), trimmed.to_string());
              }
@@ -30210,7 +30276,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
              if let Err(e) = save_client_meta(sysroot, &store) {
                  return HttpResponse::error_json(500, "INTERNAL_ERROR", &e, request_id);
              }
-@@ -2008,7 +2840,9 @@ fn apply_live_dhcp_host(
+@@ -2008,7 +2893,9 @@ fn apply_live_dhcp_host(
          None => {
              let sec_name = format!("ferro_host_{}", mac_hex12(mac_bytes));
              run_uci_set_kv(&format!("dhcp.{sec_name}"), "host")?;
@@ -30221,7 +30287,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
              sec_name
          }
      };
-@@ -2019,10 +2853,46 @@ fn apply_live_dhcp_host(
+@@ -2019,10 +2906,46 @@ fn apply_live_dhcp_host(
          run_uci_set_kv(&format!("dhcp.{sec_ref}.name"), name)?;
      }
      run_uci(&["commit", "dhcp"])?;
@@ -30269,7 +30335,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
  static DHCP_LEASE_SCRUB_LOCK: Mutex<()> = Mutex::new(());
  
  /// Scrub polluted/stale DHCP hostnames (literal `"host"` or any deleted UCI static `name`)
-@@ -2745,7 +3615,7 @@ pub fn handle_client_action(
+@@ -2745,7 +3668,7 @@ pub fn handle_client_action(
                  format!(
                      "static DHCP binding {norm} -> {ip} {}",
                      if applied_live {
@@ -30278,7 +30344,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                      } else {
                          "saved"
                      }
-@@ -2881,6 +3751,36 @@ pub fn handle_client_action(
+@@ -2881,6 +3804,36 @@ pub fn handle_client_action(
  
  #[cfg(test)]
  mod tests {
@@ -30315,7 +30381,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      use super::super::shared::test_support::{make_req, resp_body, temp_dir};
      use super::*;
  
-@@ -3164,6 +4064,266 @@ mod tests {
+@@ -3164,6 +4117,266 @@ mod tests {
          let _ = fs::remove_dir_all(&dir);
      }
  
@@ -30582,7 +30648,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      #[test]
      fn offline_lease_without_link_evidence_is_unknown_not_wired() {
          let dir = temp_dir("offline_lease");
-@@ -3241,6 +4401,30 @@ mod tests {
+@@ -3241,6 +4454,30 @@ mod tests {
          let _ = fs::remove_dir_all(dir);
      }
  
@@ -30613,7 +30679,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
      #[test]
      fn clients_list_counts_and_mesh_interface_attribution_are_canonical() {
          let dir = temp_dir("clients_canonical_mesh");
-@@ -3266,7 +4450,7 @@ mod tests {
+@@ -3266,7 +4503,7 @@ mod tests {
          fs::write(
              sys.join("tmp/zmesh_nodes.json"),
              r#"{"count":1,"nodes":[
@@ -30622,7 +30688,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
                 "radios":[
                   {"ruid":"4d:41:50:32:34:47","bssid":"78:52:37:00:00:a1","band":"5G","channel":0,"ssid":"Home2G"},
                   {"ruid":"4d:41:50:35:47:4c","bssid":"78:52:37:00:00:a2","band":"5G","channel":36,"ssid":"Home5G"}
-@@ -3281,6 +4465,13 @@ mod tests {
+@@ -3281,6 +4518,13 @@ mod tests {
          )
          .unwrap();
  
@@ -30636,7 +30702,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
          let board = BoardCapabilities::g100p_17n6();
          let hw = Mutex::new(HwRateSlotManager::new());
          let (clients, _) = collect_clients(Some(&sys), &tx, &hw);
-@@ -3296,6 +4487,10 @@ mod tests {
+@@ -3296,6 +4540,10 @@ mod tests {
          assert_eq!(c_2g.access.kind, AccessKind::Wifi);
          assert!(c_2g.via_mesh);
          assert_eq!(c_2g.mesh_node, "78:52:37:00:00:aa");
@@ -30647,7 +30713,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
          assert_eq!(c_2g.ap_mac, "78:52:37:00:00:a1");
          assert_eq!(c_2g.parent_mac, "78:52:37:00:00:aa");
  
-@@ -3322,6 +4517,7 @@ mod tests {
+@@ -3322,6 +4570,7 @@ mod tests {
          assert_eq!(c_eth.access.kind, AccessKind::Wired);
          assert!(c_eth.via_mesh);
          assert_eq!(c_eth.access.port_label, "LAN1");
@@ -30655,7 +30721,7 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..ef4b8ef03089b86d1c5eab224a2a29d9
  
          // ARP on a shared bridge confirms reachability, not a physical Ethernet port.
          let tv = clients.iter().find(|c| c.mac == "00:e0:4c:00:00:02").unwrap();
-@@ -3339,6 +4535,10 @@ mod tests {
+@@ -3339,6 +4588,10 @@ mod tests {
          assert!(body.contains(r#""wireless_total":3"#), "{body}");
          assert!(body.contains(r#""via_mesh":true"#), "{body}");
          assert!(body.contains(r#""mesh_node":"78:52:37:00:00:aa""#), "{body}");
