@@ -188,6 +188,15 @@ if [ -f /etc/config/zmesh ]; then
 		uci -q set system.@system[0].f7005mv3_zte_acd_migrated='1'
 		uci -q commit system
 	fi
+	# Weak-signal kick default OFF (user: no disconnects). One-time flip
+	# for keep-config upgrades that inherited weak_kick_enabled=1 from
+	# 6.0.3.2; a later manual enable sticks. Hidden SSID always off.
+	if [ "$(uci -q get system.@system[0].f7005mv3_weak_kick_off_migrated)" != "1" ]; then
+		uci -q set zmesh.global.weak_kick_enabled='0'
+		uci -q set system.@system[0].f7005mv3_weak_kick_off_migrated='1'
+		uci -q commit system
+	fi
+	uci -q set zmesh.global.hidden='0'
 	uci -q commit zmesh
 	chmod 600 /etc/config/zmesh 2>/dev/null
 fi
