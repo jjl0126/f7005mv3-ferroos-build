@@ -28982,7 +28982,7 @@ index ddb940e9f74453c172dba190ca01e75709312f37..e20e6c489b19a3e470bc762a714edeba
                      updated_ms: monotonic_ms(),
                      ..Default::default()
 diff --git a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
-index 2645176eb0454a0c61753aeeba389e114f514d8c..a0fa803cdf1e2a0ed263a11c371399ceedfe5497 100644
+index 2645176eb0454a0c61753aeeba389e114f514d8c..f19fb9b02ba77a4fd68699ba4edd9cf0de04389c 100644
 --- a/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 +++ b/package/zte/zte-rs/crates/ferro-apid/src/domains_net/clients.rs
 @@ -14,8 +14,10 @@ use zte_sys::json::JsonWriter;
@@ -29846,7 +29846,12 @@ index 2645176eb0454a0c61753aeeba389e114f514d8c..a0fa803cdf1e2a0ed263a11c371399ce
                  }
                  continue;
              }
-@@ -1111,9 +1738,30 @@ pub(super) fn collect_clients(
+@@ -1107,13 +1734,34 @@ pub(super) fn collect_clients(
+                 e.access = access;
+                 e.interface = mesh_if.to_string();
+                 e.via_mesh = true;
+-                e.mesh_node = node_ref;
++                e.mesh_node = node_ref.clone();
                  e.parent_mac = rinfo.node_al_mac.clone();
                  e.ap_mac = rinfo.bssid.clone();
                  if rinfo.is_wireless {
